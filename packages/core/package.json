@@ -129,7 +129,7 @@
   "dependencies": {
     "email-reply-parser": "^2.3.2",
     "linkedom": "^0.18.12",
-    "postal-mime": "^2.6.0",
+    "postal-mime": "^4.2.1",
     "sanitize-html": "^2.18.2",
     "turndown": "^7.2.2",
     "zod": "^4.1.12"
