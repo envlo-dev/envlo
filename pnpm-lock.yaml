@@ -34,8 +34,8 @@ importers:
   packages/core:
     dependencies:
       email-reply-parser:
-        specifier: ^2.3.2
-        version: 2.3.9
+        specifier: ^3.0.0
+        version: 3.0.0
       linkedom:
         specifier: ^0.18.12
         version: 0.18.15
@@ -1246,14 +1246,9 @@ packages:
   ee-first@1.1.1:
     resolution: {integrity: sha512-WMwm9LhRUo+WUaRN+vRuETqG89IgZphVSNkdFgeb6sS/E4OrDIN7t48CAewSHXc6C8lefD8KKfr5vY61brQlow==}
 
-  email-reply-parser@2.3.9:
-    resolution: {integrity: sha512-k5w4cjqLSZABTyxkFHQLnMKJgrK2l6mPptmOnQHlwIosw86S05Xnupy4PPdw8XdXv/kXzn2PAnLfFMNFVUH4YQ==}
+  email-reply-parser@3.0.0:
+    resolution: {integrity: sha512-6IM3HCu5PaxhYMW6e2eVdBtoavxTBGtcZjljcpJD1KqatSAu2icqtlPJdHwU8XysEPS4I7JBNPA0LppJMkxu9A==}
     engines: {node: '>= 22.0.0'}
-    peerDependencies:
-      re2: 1.x
-    peerDependenciesMeta:
-      re2:
-        optional: true
 
   encodeurl@2.0.3:
     resolution: {integrity: sha512-mIteYONiEfc4xWf2F1WXovh1c8npzS00vNeiUPdwFF+QlVJni+gNvpQltLMQhob8rew/bWWc/bGTuUr0EUGt0w==}
@@ -3308,7 +3303,7 @@ snapshots:
 
   ee-first@1.1.1: {}
 
-  email-reply-parser@2.3.9: {}
+  email-reply-parser@3.0.0: {}
 
   encodeurl@2.0.3: {}
 
