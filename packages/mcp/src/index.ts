@@ -66,6 +66,12 @@ export {
   type ThreadMeta,
   type MessageMeta,
 } from "./thread-meta.js";
+export { EnvloApiClient, EnvloApiError } from "./api/client.js";
+export {
+  DEFAULT_ENVLO_API_URL,
+  readEnvloApiConfig,
+  type EnvloApiConfig,
+} from "./api/config.js";
 export { mcpLog } from "./log.js";
 export { parseArgs, type ParsedCliArgs } from "./cli-args.js";
 export {

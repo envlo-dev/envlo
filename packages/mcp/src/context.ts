@@ -12,6 +12,7 @@ import {
   type OutboundSender,
 } from "@envlo/core";
 import { maxInjectionRisk } from "@envlo/core/firewall";
+import type { EnvloApiClient } from "./api/client.js";
 import { InboxEventBus } from "./bridge/inbox-events.js";
 import {
   createApprovalChannelsFromEnv,
@@ -48,6 +49,8 @@ export type EnvloMcpContextOptions = {
   /** Durable thread risk / OTP meta. Defaults to file (or memory with memory state). */
   threadMeta?: ThreadMetaStore;
   threadMetaPath?: string;
+  /** When set, the eight tools call the Envlo API instead of the local store. */
+  api?: EnvloApiClient;
 };
 
 /**
@@ -66,6 +69,8 @@ export type EnvloMcpContext = {
   threadMeta: ThreadMetaStore;
   /** Optional From override (else inbox address). */
   fromOverride: string | undefined;
+  /** Set when ENVLO_API_KEY is configured. Tools then call the Envlo API. */
+  api?: EnvloApiClient;
   close: () => Promise<void>;
 };
 
@@ -143,6 +148,7 @@ export async function createEnvloMcpContext(
     threadRisk,
     threadMeta,
     fromOverride: options.fromOverride ?? process.env.ENVLO_FROM ?? undefined,
+    ...(options.api ? { api: options.api } : {}),
     close: async () => {
       if ("close" in state && typeof state.close === "function") {
         await state.close();

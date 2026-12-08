@@ -7,6 +7,7 @@ import {
   ensureSendThread,
   runOutboundTool,
 } from "./outbound.js";
+import { registerApiTools } from "./api/tools.js";
 import { toolError, toolJson } from "./result.js";
 import {
   createInboxInputSchema,
@@ -54,6 +55,11 @@ export function registerCoreTools(
   server: McpServer,
   ctx: EnvloMcpContext,
 ): void {
+  if (ctx.api) {
+    registerApiTools(server, ctx.api);
+    return;
+  }
+
   server.registerTool(
     "create_inbox",
     {
@@ -65,6 +71,7 @@ export function registerCoreTools(
     async (args: CreateInboxArgs) =>
       withToolLog("create_inbox", async () => {
         try {
+          if (!args.address) return toolError("address is required");
           const inbox = await ctx.state.createInbox({
             address: args.address,
             ...(args.displayName !== undefined
