@@ -12,6 +12,15 @@ const attachmentRefSchema = z
   })
   .strict();
 
+export const createApiKeyInputSchema = {
+  name: z
+    .string()
+    .min(1)
+    .max(80)
+    .optional()
+    .describe("Optional label for the key. Defaults to Agent."),
+};
+
 export const createInboxInputSchema = {
   address: z
     .string()
@@ -84,6 +93,7 @@ export const forwardThreadInputSchema = {
 };
 
 /** Runtime zod objects for handlers (MCP registerTool also accepts shapes). */
+export const createApiKeyArgs = z.object(createApiKeyInputSchema);
 export const createInboxArgs = z.object(createInboxInputSchema);
 export const listInboxesArgs = z.object(listInboxesInputSchema);
 export const listMessagesArgs = z.object(listMessagesInputSchema);
@@ -93,6 +103,7 @@ export const replyToThreadArgs = z.object(replyToThreadInputSchema);
 export const sendEmailArgs = z.object(sendEmailInputSchema);
 export const forwardThreadArgs = z.object(forwardThreadInputSchema);
 
+export type CreateApiKeyArgs = z.infer<typeof createApiKeyArgs>;
 export type CreateInboxArgs = z.infer<typeof createInboxArgs>;
 export type ListMessagesArgs = z.infer<typeof listMessagesArgs>;
 export type ReadThreadArgs = z.infer<typeof readThreadArgs>;

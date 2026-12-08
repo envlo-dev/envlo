@@ -7,6 +7,7 @@ import {
   ensureSendThread,
   runOutboundTool,
 } from "./outbound.js";
+import { registerCreateApiKeyTool } from "./api/signup.js";
 import { registerApiTools } from "./api/tools.js";
 import { toolError, toolJson } from "./result.js";
 import {
@@ -49,12 +50,15 @@ async function withToolLog<T>(
 }
 
 /**
- * Register the 8 Phase-1 core tools. Never registers `manage_draft_approval`.
+ * Register the core tools. Never registers `manage_draft_approval`.
+ * `create_api_key` is always available. The other tools call the Envlo API
+ * when ENVLO_API_KEY is set.
  */
 export function registerCoreTools(
   server: McpServer,
   ctx: EnvloMcpContext,
 ): void {
+  registerCreateApiKeyTool(server);
   if (ctx.api) {
     registerApiTools(server, ctx.api);
     return;
