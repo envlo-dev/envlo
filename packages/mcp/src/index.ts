@@ -69,9 +69,11 @@ export {
 export { EnvloApiClient, EnvloApiError } from "./api/client.js";
 export {
   DEFAULT_ENVLO_API_URL,
+  readEnvloApiBaseUrl,
   readEnvloApiConfig,
   type EnvloApiConfig,
 } from "./api/config.js";
+export { createAgentApiKey } from "./api/signup.js";
 export { mcpLog } from "./log.js";
 export { parseArgs, type ParsedCliArgs } from "./cli-args.js";
 export {

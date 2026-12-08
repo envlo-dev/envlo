@@ -48,12 +48,12 @@ async function callTool(
 }
 
 describe("@envlo/mcp tools", () => {
-  it("exposes exactly eight tools and rejects manage_draft_approval", () => {
-    expect(listCoreTools()).toHaveLength(8);
+  it("exposes the core tools and rejects manage_draft_approval", () => {
+    expect(listCoreTools()).toHaveLength(9);
     expect(CORE_TOOL_NAMES).not.toContain("manage_draft_approval");
   });
 
-  it("lists the eight tools over MCP", async () => {
+  it("lists the core tools over MCP", async () => {
     const { client } = await connectedPair();
     const listed = await client.listTools();
     const names = listed.tools.map((t) => t.name).sort();

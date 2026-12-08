@@ -6,6 +6,12 @@ export type EnvloApiConfig = {
   apiKey: string;
 };
 
+/** API host. Defaults to production. ENVLO_API_URL overrides it. */
+export function readEnvloApiBaseUrl(env: NodeJS.ProcessEnv = process.env): string {
+  const raw = env.ENVLO_API_URL?.trim() || DEFAULT_ENVLO_API_URL;
+  return raw.replace(/\/$/, "");
+}
+
 /**
  * Present only when ENVLO_API_KEY is set. The base URL defaults to production.
  */
@@ -14,6 +20,5 @@ export function readEnvloApiConfig(
 ): EnvloApiConfig | null {
   const apiKey = env.ENVLO_API_KEY?.trim();
   if (!apiKey) return null;
-  const raw = env.ENVLO_API_URL?.trim() || DEFAULT_ENVLO_API_URL;
-  return { baseUrl: raw.replace(/\/$/, ""), apiKey };
+  return { baseUrl: readEnvloApiBaseUrl(env), apiKey };
 }

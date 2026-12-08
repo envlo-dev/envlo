@@ -10,8 +10,9 @@ import {
 } from "../src/index.js";
 
 describe("@envlo/mcp meta", () => {
-  it("exposes exactly eight core tools", () => {
-    expect(listCoreTools()).toHaveLength(8);
+  it("exposes the core tools", () => {
+    expect(listCoreTools()).toHaveLength(9);
+    expect(CORE_TOOL_NAMES).toContain("create_api_key");
     expect(CORE_TOOL_NAMES).not.toContain("manage_draft_approval");
   });
 
