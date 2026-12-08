@@ -49,7 +49,9 @@ async function callTool(
 
 describe("@envlo/mcp tools", () => {
   it("exposes the core tools and rejects manage_draft_approval", () => {
-    expect(listCoreTools()).toHaveLength(9);
+    expect(listCoreTools()).toHaveLength(10);
+    expect(CORE_TOOL_NAMES).toContain("setup");
+    expect(CORE_TOOL_NAMES).toContain("create_api_key");
     expect(CORE_TOOL_NAMES).not.toContain("manage_draft_approval");
   });
 

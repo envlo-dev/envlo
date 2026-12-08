@@ -56,6 +56,7 @@ function printHelp(): void {
     "  ENVLO_DEFAULT_INBOX_ID / ENVLO_WEBHOOK_SECRET",
     "  ENVLO_API_KEY                  Machine API key. When set, inbox and mail tools call the Envlo API.",
     "                                 create_api_key works before this is set.",
+    "                                 When set, setup confirms the existing organization.",
     "  ENVLO_API_URL                  API base URL (default https://api.envlo.dev)",
     "  ENVLO_SANDBOX_URL              Cloudflare sandbox gateway (ticket #14)",
     "  ENVLO_SANDBOX_SESSION_TOKEN / ENVLO_SANDBOX_INBOX_ID  (optional reuse)",

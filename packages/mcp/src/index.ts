@@ -74,6 +74,7 @@ export {
   type EnvloApiConfig,
 } from "./api/config.js";
 export { createAgentApiKey } from "./api/signup.js";
+export { setupEnvlo } from "./api/setup.js";
 export { mcpLog } from "./log.js";
 export { parseArgs, type ParsedCliArgs } from "./cli-args.js";
 export {
