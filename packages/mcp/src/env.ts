@@ -140,7 +140,10 @@ export const CURSOR_MCP_CONFIG_SNIPPET = `{
   "mcpServers": {
     "envlo": {
       "command": "npx",
-      "args": ["@envlo/mcp"]
+      "args": ["@envlo/mcp"],
+      "env": {
+        "ENVLO_API_KEY": "envlo_test_..."
+      }
     }
   }
 }`;

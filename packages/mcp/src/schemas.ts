@@ -13,7 +13,18 @@ const attachmentRefSchema = z
   .strict();
 
 export const createInboxInputSchema = {
-  address: z.string().email().describe("Inbox email address"),
+  address: z
+    .string()
+    .email()
+    .optional()
+    .describe("Inbox email address. Required when mail is stored locally."),
+  localPart: z
+    .string()
+    .min(1)
+    .optional()
+    .describe(
+      "Inbox name when ENVLO_API_KEY is set. The API assigns the domain. If omitted, the part before @ in address is used.",
+    ),
   displayName: z.string().min(1).optional().describe("Optional display name"),
   metadata: z.record(z.string(), z.unknown()).optional(),
 };

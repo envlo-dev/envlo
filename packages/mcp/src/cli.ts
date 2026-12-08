@@ -7,6 +7,8 @@
  * `--local` : zero-tunnel inbound — SMTP :1025 + optional IMAP IDLE + HTTP webhook.
  * `--smtp-port [n]` / `--no-smtp` / `--no-http` : local inbound toggles.
  */
+import { EnvloApiClient } from "./api/client.js";
+import { readEnvloApiConfig } from "./api/config.js";
 import { createMcpBanner } from "./banner.js";
 import { parseArgs } from "./cli-args.js";
 import { createEnvloMcpContext } from "./context.js";
@@ -52,6 +54,8 @@ function printHelp(): void {
     "  ENVLO_SMTP_PORT / ENVLO_SMTP_DISABLE=1 / ENVLO_LOCAL_HTTP=0",
     "  ENVLO_MAX_MIME_BYTES           (default 26214400)",
     "  ENVLO_DEFAULT_INBOX_ID / ENVLO_WEBHOOK_SECRET",
+    "  ENVLO_API_KEY                  Machine API key. When set, tools call the Envlo API.",
+    "  ENVLO_API_URL                  API base URL (default https://api.envlo.dev)",
     "  ENVLO_SANDBOX_URL              Cloudflare sandbox gateway (ticket #14)",
     "  ENVLO_SANDBOX_SESSION_TOKEN / ENVLO_SANDBOX_INBOX_ID  (optional reuse)",
     "",
@@ -76,6 +80,7 @@ async function main(): Promise<void> {
   }
 
   const runtime = readEnvloRuntimeConfig();
+  const apiConfig = readEnvloApiConfig();
   const ctx = await createEnvloMcpContext({
     stateDriver: runtime.stateDriver,
     ...(runtime.statePath !== undefined ? { statePath: runtime.statePath } : {}),
@@ -85,9 +90,13 @@ async function main(): Promise<void> {
     ...(runtime.threadMetaPath !== undefined
       ? { threadMetaPath: runtime.threadMetaPath }
       : {}),
+    ...(apiConfig ? { api: new EnvloApiClient(apiConfig) } : {}),
     bootstrapSenderFromEnv: true,
     bootstrapApprovalChannelsFromEnv: true,
   });
+  if (apiConfig) {
+    process.stderr.write(`Envlo API → ${apiConfig.baseUrl}\n`);
+  }
 
   let stopInbound: (() => Promise<void>) | null = null;
   let inboundRuntime: Awaited<ReturnType<typeof startLocalInbound>> | null =
