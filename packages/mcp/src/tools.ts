@@ -7,6 +7,7 @@ import {
   ensureSendThread,
   runOutboundTool,
 } from "./outbound.js";
+import { registerClaimTool } from "./api/claim.js";
 import { registerSetupTool } from "./api/setup.js";
 import { registerCreateApiKeyTool } from "./api/signup.js";
 import { registerApiTools } from "./api/tools.js";
@@ -60,6 +61,7 @@ export function registerCoreTools(
   ctx: EnvloMcpContext,
 ): void {
   registerSetupTool(server);
+  registerClaimTool(server);
   registerCreateApiKeyTool(server);
   if (ctx.api) {
     registerApiTools(server, ctx.api);

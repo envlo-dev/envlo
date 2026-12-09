@@ -43,6 +43,9 @@ describe("setup tool", () => {
       expect(isError).toBe(false);
       expect(body.apiKey).toBe("envlo_test_secret");
       expect(body.saveAs).toBe("ENVLO_API_KEY");
+      expect(body.requiredAction).toBe(
+        "Save apiKey as ENVLO_API_KEY now, before you do anything else. This secret is shown only this once and cannot be recovered. claim and every later Envlo tool fail without it.",
+      );
       expect(calls[0]?.url).toBe("http://127.0.0.1:3000/v1/agent/setup");
       expect(calls[0]?.init?.method).toBe("POST");
       const headers = calls[0]?.init?.headers as Record<string, string>;
@@ -52,6 +55,42 @@ describe("setup tool", () => {
       globalThis.fetch = originalFetch;
       if (previousUrl === undefined) delete process.env.ENVLO_API_URL;
       else process.env.ENVLO_API_URL = previousUrl;
+      if (previousKey === undefined) delete process.env.ENVLO_API_KEY;
+      else process.env.ENVLO_API_KEY = previousKey;
+    }
+  });
+
+  it("sends an organization name when the agent provides one", async () => {
+    const previousKey = process.env.ENVLO_API_KEY;
+    delete process.env.ENVLO_API_KEY;
+    const calls: Array<{ url: string; init?: RequestInit }> = [];
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = (async (url: string, init?: RequestInit) => {
+      calls.push({ url: String(url), init });
+      return new Response(
+        JSON.stringify({
+          apiKey: "envlo_test_secret",
+          organization: { name: "Acme", slug: "acme" },
+          inbox: { address: "inbox@dev.acme.envlomail.com" },
+        }),
+        { status: 201 },
+      );
+    }) as typeof fetch;
+
+    try {
+      const { isError, body } = await callSetup({
+        name: "Acme agent",
+        organizationName: "Acme",
+      });
+      expect(isError).toBe(false);
+      expect(body.saveAs).toBe("ENVLO_API_KEY");
+      expect(String(body.requiredAction)).toContain("cannot be recovered");
+      expect(JSON.parse(String(calls[0]?.init?.body))).toEqual({
+        name: "Acme agent",
+        organizationName: "Acme",
+      });
+    } finally {
+      globalThis.fetch = originalFetch;
       if (previousKey === undefined) delete process.env.ENVLO_API_KEY;
       else process.env.ENVLO_API_KEY = previousKey;
     }
@@ -78,6 +117,7 @@ describe("setup tool", () => {
       expect(isError).toBe(false);
       expect(body.apiKey).toBeUndefined();
       expect(body.saveAs).toBeUndefined();
+      expect(body.requiredAction).toBeUndefined();
       const headers = calls[0]?.init?.headers as Record<string, string>;
       expect(headers.Authorization).toBe("Bearer envlo_test_secret");
     } finally {
