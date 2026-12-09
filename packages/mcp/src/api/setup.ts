@@ -12,6 +12,7 @@ type FetchImpl = (input: string, init?: RequestInit) => Promise<Response>;
 export async function setupEnvlo(options: {
   baseUrl: string;
   name?: string;
+  organizationName?: string;
   apiKey?: string;
   fetchImpl?: FetchImpl;
 }): Promise<unknown> {
@@ -22,10 +23,14 @@ export async function setupEnvlo(options: {
   };
   if (options.apiKey) headers.Authorization = `Bearer ${options.apiKey}`;
 
+  const body: { name?: string; organizationName?: string } = {};
+  if (options.name) body.name = options.name;
+  if (options.organizationName) body.organizationName = options.organizationName;
+
   const res = await fetchImpl(`${options.baseUrl}/v1/agent/setup`, {
     method: "POST",
     headers,
-    body: JSON.stringify(options.name ? { name: options.name } : {}),
+    body: JSON.stringify(body),
   });
   const text = await res.text();
   let parsed: unknown = null;
@@ -49,6 +54,10 @@ export async function setupEnvlo(options: {
   return parsed;
 }
 
+/** Shown with a new secret. The agent must persist it; Envlo cannot show it again. */
+const SAVE_API_KEY =
+  "Save apiKey as ENVLO_API_KEY now, before you do anything else. This secret is shown only this once and cannot be recovered. claim and every later Envlo tool fail without it.";
+
 /** Available before ENVLO_API_KEY is set. Mail tools still need the key afterward. */
 export function registerSetupTool(
   server: McpServer,
@@ -60,7 +69,7 @@ export function registerSetupTool(
     {
       title: "Set up Envlo",
       description:
-        "Set up Envlo. The first call creates an organization, a receive-only API key, and an inbox. The secret is returned once. Save it as ENVLO_API_KEY and start MCP again. Call setup again with that key to confirm the organization. A repeat does not create another organization.",
+        "Set up Envlo. The first call creates an organization, a receive-only API key, and an inbox. Pass organizationName when you know the organization; otherwise it is Agent. The slug comes from that name and stays fixed. When the result includes requiredAction, you must do it immediately: save apiKey as ENVLO_API_KEY. The secret is shown only once and cannot be recovered. Without it, claim and every later tool fail. Restart MCP with ENVLO_API_KEY set. Call setup again with that key to confirm the organization. A repeat does not create another organization.",
       inputSchema: setupInputSchema,
       annotations: { readOnlyHint: false, destructiveHint: false },
     },
@@ -70,15 +79,19 @@ export function registerSetupTool(
         const created = await setupEnvlo({
           baseUrl: readEnvloApiBaseUrl(env),
           ...(args.name !== undefined ? { name: args.name } : {}),
+          ...(args.organizationName !== undefined
+            ? { organizationName: args.organizationName }
+            : {}),
           ...(apiKey ? { apiKey } : {}),
           ...(fetchImpl ? { fetchImpl } : {}),
         });
         const record =
           created && typeof created === "object" ? (created as Record<string, unknown>) : { created };
-        return toolJson({
-          ...record,
-          ...(typeof record.apiKey === "string" ? { saveAs: "ENVLO_API_KEY" } : {}),
-        });
+        return toolJson(
+          typeof record.apiKey === "string"
+            ? { requiredAction: SAVE_API_KEY, saveAs: "ENVLO_API_KEY", ...record }
+            : record,
+        );
       } catch (err) {
         return toolError(err instanceof Error ? err.message : String(err));
       }
