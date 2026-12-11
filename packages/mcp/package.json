@@ -40,7 +40,7 @@
     "@envlo/core": "workspace:*",
     "@modelcontextprotocol/sdk": "^1.22.0",
     "imapflow": "^2.12.2",
-    "smtp-server": "^3.21.7",
+    "smtp-server": "^3.21.9",
     "zod": "^4.1.12"
   },
   "devDependencies": {
