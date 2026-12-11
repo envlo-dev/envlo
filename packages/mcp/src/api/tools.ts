@@ -6,6 +6,10 @@ import {
   forwardThreadInputSchema,
   listInboxesInputSchema,
   listMessagesInputSchema,
+  listUnreadMessagesInputSchema,
+  listUnreadThreadsInputSchema,
+  labelMessageInputSchema,
+  markMessageReadInputSchema,
   readThreadInputSchema,
   replyToThreadInputSchema,
   sendEmailInputSchema,
@@ -13,6 +17,10 @@ import {
   type CreateInboxArgs,
   type ForwardThreadArgs,
   type ListMessagesArgs,
+  type ListUnreadMessagesArgs,
+  type ListUnreadThreadsArgs,
+  type LabelMessageArgs,
+  type MarkMessageReadArgs,
   type ReadThreadArgs,
   type ReplyToThreadArgs,
   type SendEmailArgs,
@@ -71,7 +79,8 @@ function signature(thread: ApiThread): string {
 }
 
 /**
- * The same eight tools, backed by the Envlo machine API instead of the local store.
+ * Inbox and mail tools backed by the Envlo machine API instead of the local store.
+ * `list_unread_messages`, `list_unread_threads`, `label_message`, and `mark_message_read` exist only on this path.
  */
 export function registerApiTools(server: McpServer, api: EnvloApiClient): void {
   server.registerTool(
@@ -123,7 +132,8 @@ export function registerApiTools(server: McpServer, api: EnvloApiClient): void {
     "list_messages",
     {
       title: "List messages",
-      description: "List messages in a thread from the Envlo API, oldest first.",
+      description:
+        "List messages in a thread from the Envlo API, oldest first. Each message includes read and readAt. Listing a thread does not mark mail read. Use list_unread_messages for new mail.",
       inputSchema: listMessagesInputSchema,
       annotations: { readOnlyHint: true },
     },
@@ -144,10 +154,101 @@ export function registerApiTools(server: McpServer, api: EnvloApiClient): void {
   );
 
   server.registerTool(
+    "list_unread_messages",
+    {
+      title: "List unread messages",
+      description:
+        "List mail the agent has not marked read, newest first. Pass labels to require every label on the message. Pass order oldest for the reverse. Optional inboxId. Pass offset while hasMore is true. Sent mail is already read. Opening a thread does not mark mail read.",
+      inputSchema: listUnreadMessagesInputSchema,
+      annotations: { readOnlyHint: true },
+    },
+    async (args: ListUnreadMessagesArgs) => {
+      try {
+        const listed = await api.request("GET", unreadMessagesPath(args));
+        return toolJson(listed);
+      } catch (err) {
+        return toolError(err instanceof Error ? err.message : String(err));
+      }
+    },
+  );
+
+  server.registerTool(
+    "list_unread_threads",
+    {
+      title: "List unread threads",
+      description:
+        "List threads that still have unread mail, newest activity first. Each thread includes the labels of its messages. Pass labels to require every label somewhere in the thread. Pass order oldest for the reverse. Optional inboxId. Pass offset while hasMore is true. A thread leaves this list once each unread message is marked read. Opening a thread does not mark mail read.",
+      inputSchema: listUnreadThreadsInputSchema,
+      annotations: { readOnlyHint: true },
+    },
+    async (args: ListUnreadThreadsArgs) => {
+      try {
+        const listed = await api.request("GET", unreadThreadsPath(args));
+        return toolJson(listed);
+      } catch (err) {
+        return toolError(err instanceof Error ? err.message : String(err));
+      }
+    },
+  );
+
+  server.registerTool(
+    "label_message",
+    {
+      title: "Label message",
+      description:
+        "Add or remove labels on one message. The thread shows the labels of its messages. Pass addLabels, removeLabels, or both. A label in both stays removed. read and unread are reserved for the read flag.",
+      inputSchema: labelMessageInputSchema,
+      annotations: { readOnlyHint: false, destructiveHint: false },
+    },
+    async (args: LabelMessageArgs) => {
+      try {
+        if (!args.addLabels?.length && !args.removeLabels?.length) {
+          return toolError("Pass addLabels, removeLabels, or both.");
+        }
+        const updated = await api.request(
+          "PATCH",
+          `/v1/messages/${encodeURIComponent(args.messageId)}`,
+          {
+            ...(args.addLabels?.length ? { addLabels: args.addLabels } : {}),
+            ...(args.removeLabels?.length ? { removeLabels: args.removeLabels } : {}),
+          },
+        );
+        return toolJson(updated);
+      } catch (err) {
+        return toolError(err instanceof Error ? err.message : String(err));
+      }
+    },
+  );
+
+  server.registerTool(
+    "mark_message_read",
+    {
+      title: "Mark message read",
+      description:
+        "Mark one message read so the next list_unread_messages call skips it. Pass read false to mark it unread again.",
+      inputSchema: markMessageReadInputSchema,
+      annotations: { readOnlyHint: false, destructiveHint: false },
+    },
+    async (args: MarkMessageReadArgs) => {
+      try {
+        const updated = await api.request(
+          "PATCH",
+          `/v1/messages/${encodeURIComponent(args.messageId)}`,
+          { read: args.read ?? true },
+        );
+        return toolJson(updated);
+      } catch (err) {
+        return toolError(err instanceof Error ? err.message : String(err));
+      }
+    },
+  );
+
+  server.registerTool(
     "read_thread",
     {
       title: "Read thread",
-      description: "Read a thread and its messages from the Envlo API.",
+      description:
+        "Read a thread and its messages from the Envlo API. The thread labels are the labels of its messages. This does not mark messages read.",
       inputSchema: readThreadInputSchema,
       annotations: { readOnlyHint: true },
     },
@@ -209,6 +310,7 @@ export function registerApiTools(server: McpServer, api: EnvloApiClient): void {
             text: args.markdown,
             ...(args.to !== undefined ? { to: args.to } : {}),
             ...(args.subject !== undefined ? { subject: args.subject } : {}),
+            ...(args.labels !== undefined ? { labels: args.labels } : {}),
           },
         );
         return toolJson(result);
@@ -233,14 +335,24 @@ export function registerApiTools(server: McpServer, api: EnvloApiClient): void {
           const result = await api.request(
             "POST",
             `/v1/threads/${encodeURIComponent(args.threadId)}/messages`,
-            { text: args.markdown, to: args.to, subject: args.subject },
+            {
+              text: args.markdown,
+              to: args.to,
+              subject: args.subject,
+              ...(args.labels !== undefined ? { labels: args.labels } : {}),
+            },
           );
           return toolJson(result);
         }
         const result = await api.request(
           "POST",
           `/v1/inboxes/${encodeURIComponent(args.inboxId)}/threads`,
-          { to: args.to, subject: args.subject, text: args.markdown },
+          {
+            to: args.to,
+            subject: args.subject,
+            text: args.markdown,
+            ...(args.labels !== undefined ? { labels: args.labels } : {}),
+          },
         );
         return toolJson(result);
       } catch (err) {
@@ -286,6 +398,7 @@ export function registerApiTools(server: McpServer, api: EnvloApiClient): void {
             to: args.to,
             subject,
             text: text || `Forwarded thread ${args.threadId}`,
+            ...(args.labels !== undefined ? { labels: args.labels } : {}),
           },
         );
         return toolJson({ ...((result as object) ?? {}), forwardedFrom: latest?.id ?? null });
@@ -349,6 +462,24 @@ async function waitForApiEmail(
     subject: null,
     fromAddress: null,
   };
+}
+
+function unreadQuery(args: ListUnreadMessagesArgs | ListUnreadThreadsArgs): URLSearchParams {
+  const params = new URLSearchParams({ unread: "true" });
+  if (args.inboxId) params.set("inboxId", args.inboxId);
+  if (args.limit !== undefined) params.set("limit", String(args.limit));
+  if (args.offset !== undefined) params.set("offset", String(args.offset));
+  if (args.order) params.set("order", args.order);
+  if (args.labels?.length) params.set("labels", args.labels.join(","));
+  return params;
+}
+
+function unreadMessagesPath(args: ListUnreadMessagesArgs): string {
+  return `/v1/messages?${unreadQuery(args).toString()}`;
+}
+
+function unreadThreadsPath(args: ListUnreadThreadsArgs): string {
+  return `/v1/threads?${unreadQuery(args).toString()}`;
 }
 
 function newestMatch(messages: ApiMessage[], args: WaitForEmailArgs): ApiMessage | null {

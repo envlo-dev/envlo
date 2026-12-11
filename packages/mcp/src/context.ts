@@ -49,7 +49,7 @@ export type EnvloMcpContextOptions = {
   /** Durable thread risk / OTP meta. Defaults to file (or memory with memory state). */
   threadMeta?: ThreadMetaStore;
   threadMetaPath?: string;
-  /** When set, the eight tools call the Envlo API instead of the local store. */
+  /** When set, inbox and mail tools call the Envlo API instead of the local store. */
   api?: EnvloApiClient;
 };
 
