@@ -102,6 +102,120 @@ describe("API-backed tools", () => {
     });
   });
 
+  it("lists unread mail and marks a message read", async () => {
+    const calls: Array<{ url: string; init?: RequestInit }> = [];
+    const fetchImpl = async (url: string, init?: RequestInit) => {
+      calls.push({ url, init });
+      if (init?.method === "PATCH") {
+        const body = init.body ? (JSON.parse(String(init.body)) as { read?: boolean; addLabels?: string[] }) : {};
+        return new Response(
+          JSON.stringify({
+            message: {
+              id: "msg_1",
+              read: body.read ?? false,
+              labels: body.addLabels ? ["billing"] : [],
+            },
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.includes("/v1/threads")) {
+        return new Response(
+          JSON.stringify({
+            threads: [{ id: "thr_1", subject: "Order", messageCount: 1 }],
+            hasMore: false,
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response(
+        JSON.stringify({
+          messages: [{ id: "msg_1", direction: "inbound", read: false, readAt: null }],
+          hasMore: false,
+        }),
+        { status: 200 },
+      );
+    };
+    const ctx = await createEnvloMcpContext({
+      stateDriver: "memory",
+      bootstrapSenderFromEnv: false,
+      api: new EnvloApiClient(
+        { baseUrl: "http://localhost:3000", apiKey: "envlo_test_key" },
+        fetchImpl,
+      ),
+    });
+    const server = createEnvloMcpServer({ context: ctx });
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    const client = new Client({ name: "test", version: "0.0.0" });
+    await server.connect(serverTransport);
+    await client.connect(clientTransport);
+
+    const listed = await client.callTool({
+      name: "list_unread_messages",
+      arguments: { inboxId: "inb_1", limit: 50 },
+    });
+    const listedText = (listed.content as Array<{ text?: string }>)
+      .map((part) => part.text ?? "")
+      .join("");
+    const unread = JSON.parse(listedText) as { messages: Array<{ id: string; read: boolean }> };
+    expect(unread.messages[0]?.id).toBe("msg_1");
+    expect(unread.messages[0]?.read).toBe(false);
+    expect(calls[0]?.url).toBe(
+      "http://localhost:3000/v1/messages?unread=true&inboxId=inb_1&limit=50",
+    );
+    expect(calls[0]?.init?.method).toBe("GET");
+
+    await client.callTool({
+      name: "list_unread_messages",
+      arguments: { order: "oldest" },
+    });
+    expect(calls[1]?.url).toBe("http://localhost:3000/v1/messages?unread=true&order=oldest");
+
+    const threads = await client.callTool({
+      name: "list_unread_threads",
+      arguments: { inboxId: "inb_1" },
+    });
+    const threadsText = (threads.content as Array<{ text?: string }>)
+      .map((part) => part.text ?? "")
+      .join("");
+    expect(JSON.parse(threadsText).threads[0]?.id).toBe("thr_1");
+    expect(calls[2]?.url).toBe("http://localhost:3000/v1/threads?unread=true&inboxId=inb_1");
+
+    await client.callTool({
+      name: "list_unread_messages",
+      arguments: { labels: ["billing", "replied"] },
+    });
+    expect(calls[3]?.url).toBe(
+      "http://localhost:3000/v1/messages?unread=true&labels=billing%2Creplied",
+    );
+
+    const labeled = await client.callTool({
+      name: "label_message",
+      arguments: { messageId: "msg_1", addLabels: ["Billing"], removeLabels: ["old"] },
+    });
+    const labeledText = (labeled.content as Array<{ text?: string }>)
+      .map((part) => part.text ?? "")
+      .join("");
+    expect(JSON.parse(labeledText).message.labels).toEqual(["billing"]);
+    expect(calls[4]?.init?.method).toBe("PATCH");
+    expect(JSON.parse(String(calls[4]?.init?.body))).toEqual({
+      addLabels: ["Billing"],
+      removeLabels: ["old"],
+    });
+
+    const marked = await client.callTool({
+      name: "mark_message_read",
+      arguments: { messageId: "msg_1" },
+    });
+    const markedText = (marked.content as Array<{ text?: string }>)
+      .map((part) => part.text ?? "")
+      .join("");
+    expect(JSON.parse(markedText).message.read).toBe(true);
+    expect(calls[5]?.url).toBe("http://localhost:3000/v1/messages/msg_1");
+    expect(calls[5]?.init?.method).toBe("PATCH");
+    expect(JSON.parse(String(calls[5]?.init?.body))).toEqual({ read: true });
+  });
+
   it("creates an API key before ENVLO_API_KEY is set", async () => {
     const previousUrl = process.env.ENVLO_API_URL;
     process.env.ENVLO_API_URL = "http://localhost:3000";

@@ -74,8 +74,99 @@ export const createInboxInputSchema = {
 
 export const listInboxesInputSchema = {};
 
+const labelSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(40)
+  .describe(
+    "Letters, numbers, hyphens, and underscores. Stored lowercase. read and unread are reserved.",
+  );
+
+const labelsField = z
+  .array(labelSchema)
+  .max(20)
+  .optional()
+  .describe("Labels stored on the message. A thread shows the labels of its messages.");
+
 export const listMessagesInputSchema = {
   threadId: z.string().min(1),
+};
+
+export const listUnreadMessagesInputSchema = {
+  inboxId: z
+    .string()
+    .min(1)
+    .optional()
+    .describe("Limit to one inbox. Omit to include every inbox this key can see."),
+  limit: z
+    .number()
+    .int()
+    .positive()
+    .max(200)
+    .optional()
+    .describe("Page size. Defaults to 100. Unread mail is newest first."),
+  order: z
+    .enum(["newest", "oldest"])
+    .optional()
+    .describe("newest is the default. Pass oldest to list mail that has been waiting longest first."),
+  offset: z
+    .number()
+    .int()
+    .nonnegative()
+    .optional()
+    .describe("Skip this many unread messages."),
+  labels: z
+    .array(labelSchema)
+    .max(20)
+    .optional()
+    .describe("Require every label on the message. Combined with unread."),
+};
+
+export const listUnreadThreadsInputSchema = {
+  inboxId: z
+    .string()
+    .min(1)
+    .optional()
+    .describe("Limit to one inbox. Omit to include every inbox this key can see."),
+  limit: z
+    .number()
+    .int()
+    .positive()
+    .max(200)
+    .optional()
+    .describe("Page size. Defaults to 100. Threads are newest activity first."),
+  order: z
+    .enum(["newest", "oldest"])
+    .optional()
+    .describe("newest is the default. Pass oldest to list threads that have been waiting longest first."),
+  offset: z
+    .number()
+    .int()
+    .nonnegative()
+    .optional()
+    .describe("Skip this many threads."),
+  labels: z
+    .array(labelSchema)
+    .max(20)
+    .optional()
+    .describe(
+      "Require every label somewhere in the thread. Labels on different messages still match.",
+    ),
+};
+
+export const labelMessageInputSchema = {
+  messageId: z.string().min(1),
+  addLabels: z.array(labelSchema).max(20).optional(),
+  removeLabels: z.array(labelSchema).max(20).optional(),
+};
+
+export const markMessageReadInputSchema = {
+  messageId: z.string().min(1),
+  read: z
+    .boolean()
+    .optional()
+    .describe("true marks it read. false marks it unread again. Defaults to true."),
 };
 
 export const readThreadInputSchema = {
@@ -103,6 +194,7 @@ export const replyToThreadInputSchema = {
   subject: z.string().optional(),
   attachments: z.array(attachmentRefSchema).optional(),
   idempotencyKey: z.string().min(1).optional(),
+  labels: labelsField,
 };
 
 export const sendEmailInputSchema = {
@@ -114,6 +206,7 @@ export const sendEmailInputSchema = {
   threadId: z.string().min(1).optional(),
   attachments: z.array(attachmentRefSchema).optional(),
   idempotencyKey: z.string().min(1).optional(),
+  labels: labelsField,
 };
 
 export const forwardThreadInputSchema = {
@@ -124,6 +217,7 @@ export const forwardThreadInputSchema = {
   subject: z.string().optional(),
   attachments: z.array(attachmentRefSchema).optional(),
   idempotencyKey: z.string().min(1).optional(),
+  labels: labelsField,
 };
 
 /** Runtime zod objects for handlers (MCP registerTool also accepts shapes). */
@@ -133,6 +227,10 @@ export const createApiKeyArgs = z.object(createApiKeyInputSchema);
 export const createInboxArgs = z.object(createInboxInputSchema);
 export const listInboxesArgs = z.object(listInboxesInputSchema);
 export const listMessagesArgs = z.object(listMessagesInputSchema);
+export const listUnreadMessagesArgs = z.object(listUnreadMessagesInputSchema);
+export const listUnreadThreadsArgs = z.object(listUnreadThreadsInputSchema);
+export const labelMessageArgs = z.object(labelMessageInputSchema);
+export const markMessageReadArgs = z.object(markMessageReadInputSchema);
 export const readThreadArgs = z.object(readThreadInputSchema);
 export const waitForEmailArgs = z.object(waitForEmailInputSchema);
 export const replyToThreadArgs = z.object(replyToThreadInputSchema);
@@ -144,6 +242,10 @@ export type ClaimArgs = z.infer<typeof claimArgs>;
 export type CreateApiKeyArgs = z.infer<typeof createApiKeyArgs>;
 export type CreateInboxArgs = z.infer<typeof createInboxArgs>;
 export type ListMessagesArgs = z.infer<typeof listMessagesArgs>;
+export type ListUnreadMessagesArgs = z.infer<typeof listUnreadMessagesArgs>;
+export type ListUnreadThreadsArgs = z.infer<typeof listUnreadThreadsArgs>;
+export type LabelMessageArgs = z.infer<typeof labelMessageArgs>;
+export type MarkMessageReadArgs = z.infer<typeof markMessageReadArgs>;
 export type ReadThreadArgs = z.infer<typeof readThreadArgs>;
 export type WaitForEmailArgs = z.infer<typeof waitForEmailArgs>;
 export type ReplyToThreadArgs = z.infer<typeof replyToThreadArgs>;
