@@ -74,6 +74,8 @@ export const createInboxInputSchema = {
 
 export const listInboxesInputSchema = {};
 
+export const getSendQuotaInputSchema = {};
+
 const labelSchema = z
   .string()
   .trim()
