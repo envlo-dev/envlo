@@ -6,11 +6,13 @@ import {
 } from "../schemas.js";
 import { EnvloApiError } from "./client.js";
 import { readEnvloApiBaseUrl } from "./config.js";
+import { rememberSessionKey, type ApiSession } from "./session.js";
+import { SAVE_API_KEY } from "./setup.js";
 
 type FetchImpl = (input: string, init?: RequestInit) => Promise<Response>;
 
 /**
- * Creates an organization and a receive-only API key. No login and no existing key.
+ * Creates an organization and an API key with every permission. No login and no existing key.
  * The secret is returned once.
  */
 export async function createAgentApiKey(options: {
@@ -49,18 +51,15 @@ export async function createAgentApiKey(options: {
   return parsed;
 }
 
-/** Available before ENVLO_API_KEY is set. Inbox and mail tools still need the key. */
-export function registerCreateApiKeyTool(
-  server: McpServer,
-  env: NodeJS.ProcessEnv = process.env,
-  fetchImpl?: FetchImpl,
-): void {
+/** Available before a key exists. The returned key is kept for later tools in this process. */
+export function registerCreateApiKeyTool(server: McpServer, session: ApiSession = {}): void {
+  const env = session.env ?? process.env;
   server.registerTool(
     "create_api_key",
     {
       title: "Create API key",
       description:
-        "Create an Envlo API key and organization. No login. The secret is returned once. Save it as ENVLO_API_KEY and start MCP again. The key can receive mail and cannot send until a human links an account.",
+        "Create an Envlo API key and organization. No login. Prefer setup when you also want an inbox. The secret is returned once. This process keeps the new key, so later tools in this session can use it. Tell the person to save it as ENVLO_API_KEY in the Envlo MCP settings so the next launch has it. Then call claim and have a person open the link. Sending is refused until that person claims the organization.",
       inputSchema: createApiKeyInputSchema,
       annotations: { readOnlyHint: false, destructiveHint: false },
     },
@@ -69,11 +68,17 @@ export function registerCreateApiKeyTool(
         const created = await createAgentApiKey({
           baseUrl: readEnvloApiBaseUrl(env),
           ...(args.name !== undefined ? { name: args.name } : {}),
-          ...(fetchImpl ? { fetchImpl } : {}),
+          ...(session.fetchImpl ? { fetchImpl: session.fetchImpl } : {}),
         });
+        const record =
+          created && typeof created === "object"
+            ? (created as Record<string, unknown>)
+            : { created };
+        rememberSessionKey(session, typeof record.apiKey === "string" ? record.apiKey : undefined);
         return toolJson({
-          ...(created && typeof created === "object" ? created : { created }),
+          requiredAction: SAVE_API_KEY,
           saveAs: "ENVLO_API_KEY",
+          ...record,
         });
       } catch (err) {
         return toolError(err instanceof Error ? err.message : String(err));

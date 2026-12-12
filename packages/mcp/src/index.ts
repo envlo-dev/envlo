@@ -66,7 +66,7 @@ export {
   type ThreadMeta,
   type MessageMeta,
 } from "./thread-meta.js";
-export { EnvloApiClient, EnvloApiError } from "./api/client.js";
+export { CALL_SETUP_FIRST, EnvloApiClient, EnvloApiError } from "./api/client.js";
 export {
   DEFAULT_ENVLO_API_URL,
   readEnvloApiBaseUrl,

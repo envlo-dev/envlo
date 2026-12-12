@@ -49,7 +49,7 @@ export type EnvloMcpContextOptions = {
   /** Durable thread risk / OTP meta. Defaults to file (or memory with memory state). */
   threadMeta?: ThreadMetaStore;
   threadMetaPath?: string;
-  /** When set, inbox and mail tools call the Envlo API instead of the local store. */
+  /** When set, inbox and mail tools call the Envlo API. Omit for `--local`. */
   api?: EnvloApiClient;
 };
 
@@ -69,7 +69,7 @@ export type EnvloMcpContext = {
   threadMeta: ThreadMetaStore;
   /** Optional From override (else inbox address). */
   fromOverride: string | undefined;
-  /** Set when ENVLO_API_KEY is configured. Tools then call the Envlo API. */
+  /** Set on a normal start. Mail tools then call the Envlo API. Absent for `--local`. */
   api?: EnvloApiClient;
   close: () => Promise<void>;
 };

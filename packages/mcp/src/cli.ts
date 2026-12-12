@@ -8,7 +8,7 @@
  * `--smtp-port [n]` / `--no-smtp` / `--no-http` : local inbound toggles.
  */
 import { EnvloApiClient } from "./api/client.js";
-import { readEnvloApiConfig } from "./api/config.js";
+import { readEnvloApiBaseUrl } from "./api/config.js";
 import { createMcpBanner } from "./banner.js";
 import { parseArgs } from "./cli-args.js";
 import { createEnvloMcpContext } from "./context.js";
@@ -54,11 +54,11 @@ function printHelp(): void {
     "  ENVLO_SMTP_PORT / ENVLO_SMTP_DISABLE=1 / ENVLO_LOCAL_HTTP=0",
     "  ENVLO_MAX_MIME_BYTES           (default 26214400)",
     "  ENVLO_DEFAULT_INBOX_ID / ENVLO_WEBHOOK_SECRET",
-    "  ENVLO_API_KEY                  Machine API key. When set, inbox and mail tools call the Envlo API.",
-    "                                 create_api_key works before this is set.",
-    "                                 When set, setup confirms the existing organization.",
-    "                                 claim creates a link for a person to claim that organization.",
-    "  ENVLO_API_URL                  API base URL (default https://api.envlo.dev)",
+    "  ENVLO_API_KEY                  Optional. A normal start always calls the Envlo API.",
+    "                                 When unset, call setup. This process keeps that key for later tools.",
+    "                                 Save it in the MCP config so the next launch has it.",
+    "  ENVLO_API_URL                  API base URL (default https://api.envlo.dev).",
+    "                                 --local uses the local inbox on this machine instead.",
     "  ENVLO_SANDBOX_URL              Cloudflare sandbox gateway (ticket #14)",
     "  ENVLO_SANDBOX_SESSION_TOKEN / ENVLO_SANDBOX_INBOX_ID  (optional reuse)",
     "",
@@ -83,7 +83,12 @@ async function main(): Promise<void> {
   }
 
   const runtime = readEnvloRuntimeConfig();
-  const apiConfig = readEnvloApiConfig();
+  const apiConfig = args.local
+    ? null
+    : {
+        baseUrl: readEnvloApiBaseUrl(),
+        apiKey: process.env.ENVLO_API_KEY?.trim() ?? "",
+      };
   const ctx = await createEnvloMcpContext({
     stateDriver: runtime.stateDriver,
     ...(runtime.statePath !== undefined ? { statePath: runtime.statePath } : {}),
@@ -98,7 +103,11 @@ async function main(): Promise<void> {
     bootstrapApprovalChannelsFromEnv: true,
   });
   if (apiConfig) {
-    process.stderr.write(`Envlo API → ${apiConfig.baseUrl}\n`);
+    process.stderr.write(
+      apiConfig.apiKey
+        ? `Envlo API → ${apiConfig.baseUrl}\n`
+        : `Envlo API → ${apiConfig.baseUrl} (call setup to create a key)\n`,
+    );
   }
 
   let stopInbound: (() => Promise<void>) | null = null;

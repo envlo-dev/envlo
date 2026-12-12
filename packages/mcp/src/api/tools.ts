@@ -89,7 +89,7 @@ export function registerApiTools(server: McpServer, api: EnvloApiClient): void {
     {
       title: "Create inbox",
       description:
-        "Create an inbox in the Envlo API. Pass localPart. The API assigns the full address. Sending stays off until a human links an account.",
+        "Create an inbox in the Envlo API. Pass localPart. The API assigns the full address. Sending is refused until a person claims the organization.",
       inputSchema: createInboxInputSchema,
       annotations: { readOnlyHint: false, destructiveHint: false },
     },
@@ -386,7 +386,7 @@ export function registerApiTools(server: McpServer, api: EnvloApiClient): void {
     {
       title: "Forward thread",
       description:
-        "Forward a thread as a new message through the Envlo API. A receive-only key is rejected until a human links an account.",
+        "Forward a thread as a new message through the Envlo API. Call get_send_quota first to see how many sends are left. If that says to call claim, have a person open the claim link before sending.",
       inputSchema: forwardThreadInputSchema,
       annotations: { readOnlyHint: false, destructiveHint: true },
     },

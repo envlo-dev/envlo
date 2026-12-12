@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
-import { createEnvloMcpContext, createEnvloMcpServer } from "../src/index.js";
+import { CALL_SETUP_FIRST, createEnvloMcpContext, createEnvloMcpServer } from "../src/index.js";
 
 async function callClaim(args: Record<string, unknown>, envKey?: string) {
   const previousKey = process.env.ENVLO_API_KEY;
@@ -27,7 +27,7 @@ describe("claim tool", () => {
   it("asks for the API key when none is available", async () => {
     const { isError, body } = await callClaim({});
     expect(isError).toBe(true);
-    expect(body.error).toBe("Set ENVLO_API_KEY from setup before creating a claim link.");
+    expect(body.error).toBe(CALL_SETUP_FIRST);
   });
 
   it("sends the API key and returns the claim link", async () => {
@@ -54,7 +54,7 @@ describe("claim tool", () => {
       expect(body.tellTheUser).toEqual([
         "You can sign in and open this organization in the Envlo dashboard.",
         "You can rename it, invite other people, and manage inboxes.",
-        "You can create an API key that is allowed to send mail. The key from setup can only receive.",
+        "Sending stays off until you claim this organization. The API key the agent already has can send after that.",
         "After you claim it, deleting the organization keeps the data for 30 days. Before a verified person claims it, deletion removes it immediately.",
       ]);
       expect(calls[0]?.url).toBe("http://127.0.0.1:3000/v1/agent/claim");
