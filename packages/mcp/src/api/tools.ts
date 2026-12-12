@@ -4,6 +4,7 @@ import { toolError, toolJson } from "../result.js";
 import {
   createInboxInputSchema,
   forwardThreadInputSchema,
+  getSendQuotaInputSchema,
   listInboxesInputSchema,
   listMessagesInputSchema,
   listUnreadMessagesInputSchema,
@@ -80,7 +81,7 @@ function signature(thread: ApiThread): string {
 
 /**
  * Inbox and mail tools backed by the Envlo machine API instead of the local store.
- * `list_unread_messages`, `list_unread_threads`, `label_message`, and `mark_message_read` exist only on this path.
+ * `get_send_quota`, `list_unread_messages`, `list_unread_threads`, `label_message`, and `mark_message_read` exist only on this path.
  */
 export function registerApiTools(server: McpServer, api: EnvloApiClient): void {
   server.registerTool(
@@ -297,7 +298,7 @@ export function registerApiTools(server: McpServer, api: EnvloApiClient): void {
     {
       title: "Reply to thread",
       description:
-        "Reply on a thread through the Envlo API. A receive-only key is rejected until a human links an account.",
+        "Reply on a thread through the Envlo API. Call get_send_quota first to see how many sends are left. If that says to call claim, have a person open the claim link before sending.",
       inputSchema: replyToThreadInputSchema,
       annotations: { readOnlyHint: false, destructiveHint: true },
     },
@@ -321,11 +322,30 @@ export function registerApiTools(server: McpServer, api: EnvloApiClient): void {
   );
 
   server.registerTool(
+    "get_send_quota",
+    {
+      title: "Get send quota",
+      description:
+        "How many emails this organization has sent in the current period, and how many are left. Free organizations created from the same network share a daily limit. A pro organization has its own monthly limit. sent is the number already used, remaining is how many are left, and resetsAt is when the period starts again. When canSend is false, read reason. If it says to call claim, call claim and have a person open the link before sending.",
+      inputSchema: getSendQuotaInputSchema,
+      annotations: { readOnlyHint: true },
+    },
+    async () => {
+      try {
+        const quota = await api.request("GET", "/v1/send-quota");
+        return toolJson(quota);
+      } catch (err) {
+        return toolError(err instanceof Error ? err.message : String(err));
+      }
+    },
+  );
+
+  server.registerTool(
     "send_email",
     {
       title: "Send email",
       description:
-        "Send mail through the Envlo API. A receive-only key is rejected until a human links an account.",
+        "Send mail through the Envlo API. Call get_send_quota first to see how many sends are left. If that says to call claim, have a person open the claim link before sending.",
       inputSchema: sendEmailInputSchema,
       annotations: { readOnlyHint: false, destructiveHint: true },
     },

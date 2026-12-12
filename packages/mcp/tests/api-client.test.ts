@@ -216,6 +216,49 @@ describe("API-backed tools", () => {
     expect(JSON.parse(String(calls[5]?.init?.body))).toEqual({ read: true });
   });
 
+  it("reads how many sends are left", async () => {
+    const calls: Array<{ url: string; init?: RequestInit }> = [];
+    const fetchImpl = async (url: string, init?: RequestInit) => {
+      calls.push({ url, init });
+      return new Response(
+        JSON.stringify({
+          plan: "free",
+          canSend: true,
+          sent: 1,
+          limit: 2,
+          remaining: 1,
+          period: "day",
+          resetsAt: "2026-12-13T00:00:00.000Z",
+          reason: null,
+        }),
+        { status: 200 },
+      );
+    };
+    const ctx = await createEnvloMcpContext({
+      stateDriver: "memory",
+      bootstrapSenderFromEnv: false,
+      api: new EnvloApiClient(
+        { baseUrl: "http://localhost:3000", apiKey: "envlo_test_key" },
+        fetchImpl,
+      ),
+    });
+    const server = createEnvloMcpServer({ context: ctx });
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    const client = new Client({ name: "test", version: "0.0.0" });
+    await server.connect(serverTransport);
+    await client.connect(clientTransport);
+
+    const result = await client.callTool({ name: "get_send_quota", arguments: {} });
+    const text = (result.content as Array<{ text?: string }>).map((part) => part.text ?? "").join("");
+    const quota = JSON.parse(text) as { sent: number; remaining: number; reason: string | null };
+
+    expect(quota.sent).toBe(1);
+    expect(quota.remaining).toBe(1);
+    expect(quota.reason).toBeNull();
+    expect(calls[0]?.url).toBe("http://localhost:3000/v1/send-quota");
+    expect(calls[0]?.init?.method).toBe("GET");
+  });
+
   it("creates an API key before ENVLO_API_KEY is set", async () => {
     const previousUrl = process.env.ENVLO_API_URL;
     process.env.ENVLO_API_URL = "http://localhost:3000";
