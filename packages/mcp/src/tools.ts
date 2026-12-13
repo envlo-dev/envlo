@@ -8,6 +8,7 @@ import {
   runOutboundTool,
 } from "./outbound.js";
 import { registerClaimTool } from "./api/claim.js";
+import type { ApiSession } from "./api/session.js";
 import { registerSetupTool } from "./api/setup.js";
 import { registerCreateApiKeyTool } from "./api/signup.js";
 import { registerApiTools } from "./api/tools.js";
@@ -53,16 +54,21 @@ async function withToolLog<T>(
 
 /**
  * Register the core tools. Never registers `manage_draft_approval`.
- * `setup` and `create_api_key` are always available. The other tools call
- * the Envlo API when ENVLO_API_KEY is set.
+ * `setup`, `claim`, and `create_api_key` are always available.
+ * When the context has an API client, mail tools call the Envlo API.
+ * Without one (`--local`), mail tools use the local store.
  */
 export function registerCoreTools(
   server: McpServer,
   ctx: EnvloMcpContext,
 ): void {
-  registerSetupTool(server);
-  registerClaimTool(server);
-  registerCreateApiKeyTool(server);
+  const session: ApiSession = {
+    rememberApiKey: (apiKey) => ctx.api?.setApiKey(apiKey),
+    currentApiKey: () => ctx.api?.currentApiKey(),
+  };
+  registerSetupTool(server, session);
+  registerClaimTool(server, session);
+  registerCreateApiKeyTool(server, session);
   if (ctx.api) {
     registerApiTools(server, ctx.api);
     return;

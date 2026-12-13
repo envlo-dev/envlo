@@ -30,13 +30,26 @@ yarn add @envlo/core @envlo/mcp
 bun add @envlo/core @envlo/mcp
 ```
 
-Run the MCP server without a local install:
+Run the MCP server without a local install. A normal start talks to `https://api.envlo.dev`:
 
 ```bash
 npx @envlo/mcp
 ```
 
-## Local inbound (Section 4.1)
+```json
+{
+  "mcpServers": {
+    "envlo": {
+      "command": "npx",
+      "args": ["@envlo/mcp"]
+    }
+  }
+}
+```
+
+The agent calls `setup`, which creates an organization, an API key, and an inbox. That process keeps the key for the rest of the session. Save `apiKey` as `ENVLO_API_KEY` in the MCP server settings so the next launch has it.
+
+## Local development (`--local`)
 
 Zero-tunnel transports for laptops behind NAT — no ngrok required:
 

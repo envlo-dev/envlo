@@ -42,7 +42,7 @@ export const claimInputSchema = {
     .min(1)
     .optional()
     .describe(
-      "API key from setup. When omitted, ENVLO_API_KEY is used. The claim link is for that key's organization.",
+      "API key from setup. When omitted, the key this process already holds is used. The claim link is for that key's organization.",
     ),
 };
 
@@ -66,7 +66,7 @@ export const createInboxInputSchema = {
     .min(1)
     .optional()
     .describe(
-      "Inbox name when ENVLO_API_KEY is set. The API assigns the domain. If omitted, the part before @ in address is used.",
+      "Inbox name when talking to the Envlo API. The API assigns the domain. If omitted, the part before @ in address is used.",
     ),
   displayName: z.string().min(1).optional().describe("Optional display name"),
   metadata: z.record(z.string(), z.unknown()).optional(),

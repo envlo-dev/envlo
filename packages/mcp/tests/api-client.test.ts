@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import {
+  CALL_SETUP_FIRST,
   DEFAULT_ENVLO_API_URL,
   EnvloApiClient,
   createEnvloMcpContext,
@@ -35,6 +36,25 @@ describe("Envlo API config", () => {
 });
 
 describe("Envlo API client", () => {
+  it("waits for setup before calling the API", async () => {
+    const calls: Array<{ url: string }> = [];
+    const fetchImpl = async (url: string) => {
+      calls.push({ url });
+      return new Response(JSON.stringify({ inboxes: [] }), { status: 200 });
+    };
+    const client = new EnvloApiClient(
+      { baseUrl: "https://api.envlo.dev", apiKey: "" },
+      fetchImpl,
+    );
+
+    await expect(client.request("GET", "/v1/inboxes")).rejects.toThrow(CALL_SETUP_FIRST);
+    expect(calls).toHaveLength(0);
+
+    client.setApiKey(" envlo_test_secret ");
+    await client.request("GET", "/v1/inboxes");
+    expect(calls).toHaveLength(1);
+  });
+
   it("sends the key and surfaces the API error", async () => {
     const calls: Array<{ url: string; init?: RequestInit }> = [];
     const fetchImpl = async (url: string, init?: RequestInit) => {
@@ -269,7 +289,7 @@ describe("API-backed tools", () => {
       return new Response(
         JSON.stringify({
           apiKey: "envlo_test_secret",
-          canSend: false,
+          canSend: true,
           organization: { slug: "agent" },
         }),
         { status: 201 },
@@ -292,11 +312,17 @@ describe("API-backed tools", () => {
         arguments: { name: "Colleague" },
       });
       const text = (result.content as Array<{ text?: string }>).map((part) => part.text ?? "").join("");
-      const parsed = JSON.parse(text) as { apiKey: string; saveAs: string; canSend: boolean };
+      const parsed = JSON.parse(text) as {
+        apiKey: string;
+        saveAs: string;
+        canSend: boolean;
+        requiredAction: string;
+      };
 
       expect(parsed.apiKey).toBe("envlo_test_secret");
-      expect(parsed.canSend).toBe(false);
+      expect(parsed.canSend).toBe(true);
       expect(parsed.saveAs).toBe("ENVLO_API_KEY");
+      expect(parsed.requiredAction).toContain("call claim");
       expect(calls[0]?.url).toBe("http://localhost:3000/v1/agent/keys");
       expect(calls[0]?.init?.method).toBe("POST");
       const headers = calls[0]?.init?.headers as Record<string, string>;

@@ -1,7 +1,9 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { toolError, toolJson } from "../result.js";
 import { claimInputSchema, type ClaimArgs } from "../schemas.js";
+import { CALL_SETUP_FIRST } from "./client.js";
 import { readEnvloApiBaseUrl } from "./config.js";
+import { sessionApiKey, type ApiSession } from "./session.js";
 
 type FetchImpl = (input: string, init?: RequestInit) => Promise<Response>;
 
@@ -50,35 +52,32 @@ export async function createClaimLink(options: {
 const CLAIM_ADVANTAGES = [
   "You can sign in and open this organization in the Envlo dashboard.",
   "You can rename it, invite other people, and manage inboxes.",
-  "You can create an API key that is allowed to send mail. The key from setup can only receive.",
+  "Sending stays off until you claim this organization. The API key the agent already has can send after that.",
   "After you claim it, deleting the organization keeps the data for 30 days. Before a verified person claims it, deletion removes it immediately.",
 ];
 
-/** Uses the saved API key. The claim can happen now or weeks later. */
-export function registerClaimTool(
-  server: McpServer,
-  env: NodeJS.ProcessEnv = process.env,
-  fetchImpl?: FetchImpl,
-): void {
+/** Uses the key this process holds. The claim can happen now or weeks later. */
+export function registerClaimTool(server: McpServer, session: ApiSession = {}): void {
+  const env = session.env ?? process.env;
   server.registerTool(
     "claim",
     {
       title: "Claim organization",
       description:
-        "Create a link a person can open to claim this Envlo organization. Call it any time after setup. The link stays valid for 90 days, so they can claim straight away or weeks later. On that page they sign up or sign in with a name and password, or with Google or GitHub. Do not ask for or send their email. When the result includes tellTheUser, say those advantages to the person along with the link. Requires the API key from setup.",
+        "Create a link a person can open to claim this Envlo organization. Call it any time after setup. The link stays valid for 90 days, so they can claim straight away or weeks later. On that page they sign up or sign in with a name and password, or with Google or GitHub. Do not ask for or send their email. When the result includes tellTheUser, say those advantages to the person along with the link. Uses the API key this process already has from setup.",
       inputSchema: claimInputSchema,
       annotations: { readOnlyHint: false, destructiveHint: false },
     },
     async (args: ClaimArgs) => {
       try {
-        const apiKey = args.apiKey?.trim() || env.ENVLO_API_KEY?.trim();
+        const apiKey = sessionApiKey(session, args.apiKey);
         if (!apiKey) {
-          return toolError("Set ENVLO_API_KEY from setup before creating a claim link.");
+          return toolError(CALL_SETUP_FIRST);
         }
         const created = await createClaimLink({
           baseUrl: readEnvloApiBaseUrl(env),
           apiKey,
-          ...(fetchImpl ? { fetchImpl } : {}),
+          ...(session.fetchImpl ? { fetchImpl: session.fetchImpl } : {}),
         });
         const record =
           created && typeof created === "object" ? (created as Record<string, unknown>) : { created };
