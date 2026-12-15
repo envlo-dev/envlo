@@ -113,6 +113,18 @@ describe("API-backed tools", () => {
     const text = (result.content as Array<{ text?: string }>).map((part) => part.text ?? "").join("");
     const parsed = JSON.parse(text) as { inbox: { address: string } };
 
+    const listed = await client.listTools();
+    const names = listed.tools.map((tool) => tool.name);
+    expect(names).toContain("setup");
+    expect(names).toContain("claim");
+    expect(names).toContain("create_api_key");
+    expect(names).toContain("get_send_quota");
+    expect(names).toContain("list_unread_messages");
+    expect(names).toContain("list_unread_threads");
+    expect(names).toContain("label_message");
+    expect(names).toContain("mark_message_read");
+    expect(names).not.toContain("manage_draft_approval");
+
     expect(parsed.inbox.address).toBe("agent@dev.agent.envlomail.com");
     expect(calls[0]?.url).toBe("http://localhost:3000/v1/inboxes");
     expect(calls[0]?.init?.method).toBe("POST");
@@ -300,6 +312,7 @@ describe("API-backed tools", () => {
       const ctx = await createEnvloMcpContext({
         stateDriver: "memory",
         bootstrapSenderFromEnv: false,
+        api: new EnvloApiClient({ baseUrl: "http://localhost:3000", apiKey: "" }),
       });
       const server = createEnvloMcpServer({ context: ctx });
       const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
@@ -333,5 +346,63 @@ describe("API-backed tools", () => {
       if (previousUrl === undefined) delete process.env.ENVLO_API_URL;
       else process.env.ENVLO_API_URL = previousUrl;
     }
+  });
+
+  it("wait_for_email matches new unread inbound mail and skips mail the agent sent", async () => {
+    let polls = 0;
+    const fetchImpl = async () => {
+      polls += 1;
+      const messages =
+        polls === 1
+          ? []
+          : [
+              {
+                id: "msg_sent",
+                threadId: "thr_1",
+                inboxId: "inb_1",
+                direction: "outbound",
+                fromAddress: "agent@dev.agent.envlomail.com",
+                subject: "Hello",
+                textBody: "sent",
+                read: false,
+              },
+              {
+                id: "msg_in",
+                threadId: "thr_1",
+                inboxId: "inb_1",
+                direction: "inbound",
+                fromAddress: "person@acme.com",
+                subject: "Re: Hello",
+                textBody: "reply",
+                read: false,
+              },
+            ];
+      return new Response(JSON.stringify({ messages, hasMore: false }), { status: 200 });
+    };
+    const ctx = await createEnvloMcpContext({
+      stateDriver: "memory",
+      bootstrapSenderFromEnv: false,
+      api: new EnvloApiClient(
+        { baseUrl: "http://localhost:3000", apiKey: "envlo_test_key" },
+        fetchImpl,
+      ),
+    });
+    const server = createEnvloMcpServer({ context: ctx });
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    const client = new Client({ name: "test", version: "0.0.0" });
+    await server.connect(serverTransport);
+    await client.connect(clientTransport);
+
+    const result = await client.callTool({
+      name: "wait_for_email",
+      arguments: { inboxId: "inb_1", timeoutMs: 40 },
+    });
+    const text = (result.content as Array<{ text?: string }>).map((part) => part.text ?? "").join("");
+    const parsed = JSON.parse(text) as {
+      matched: boolean;
+      message: { id: string } | null;
+    };
+    expect(parsed.matched).toBe(true);
+    expect(parsed.message?.id).toBe("msg_in");
   });
 });

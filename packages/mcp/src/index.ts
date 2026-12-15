@@ -3,10 +3,16 @@ export {
   createMcpBanner,
 } from "./banner.js";
 export {
+  APP_TOOL_NAMES,
   CORE_TOOL_NAMES,
+  LOCAL_TOOL_NAMES,
   coreToolNameSchema,
+  listAppTools,
   listCoreTools,
+  listLocalTools,
+  type AppToolName,
   type CoreToolName,
+  type LocalToolName,
 } from "./tools-meta.js";
 export {
   createEnvloMcpContext,

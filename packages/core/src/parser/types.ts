@@ -40,6 +40,11 @@ export type IngestRawMimeOptions = {
    * Default false (path/URL refs only). Rejected attachments never retain bytes.
    */
   includeAttachmentContent?: boolean;
+  /**
+   * Optional model hook. It may only raise the injection score, never lower it.
+   * Return null to leave the built-in score unchanged.
+   */
+  customClassifier?: import("../firewall/injection/types.js").CustomInjectionClassifier;
 };
 
 /** Aggregated SPF/DKIM/DMARC verdict for spoofing detection. */

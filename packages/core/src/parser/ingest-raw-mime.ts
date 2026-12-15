@@ -48,7 +48,8 @@ function buildHeaderMap(headers: Header[]): ReadonlyMap<string, string[]> {
  *
  * Visible HTML is sanitized, layout-flattened, and quote-stripped into
  * `safeMarkdown`, then scored for prompt injection and wrapped as
- * `spotlightedText` for agent context. Also extracts `extractedOtp` and
+ * `spotlightedText` for agent context. Pass `customClassifier` to let a model
+ * raise that score. Also extracts `extractedOtp` and
  * `verificationUrl` from subject/text/html when present.
  *
  * Prefer this over firewall `htmlToSafeMarkdown` for agent bodies — that helper
@@ -167,6 +168,9 @@ export async function ingestRawMime(
 
   const score = await scoreInjectionRisk(visibleBody, {
     senderAuthStatus: withForwarding.senderAuth.status,
+    ...(options.customClassifier
+      ? { customClassifier: options.customClassifier }
+      : {}),
   });
 
   const senderForSpotlight =

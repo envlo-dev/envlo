@@ -1,6 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { clampWaitTimeoutMs } from "../bridge/wait.js";
-import { toolError, toolJson } from "../result.js";
+import { APP_FILES_NOT_SENT, attachmentReport, toolError, toolJson } from "../result.js";
 import {
   createInboxInputSchema,
   forwardThreadInputSchema,
@@ -73,10 +73,6 @@ function sleep(ms: number, signal: AbortSignal): Promise<void> {
       { once: true },
     );
   });
-}
-
-function signature(thread: ApiThread): string {
-  return `${thread.messageCount}:${thread.lastMessageAt}`;
 }
 
 /**
@@ -271,7 +267,7 @@ export function registerApiTools(server: McpServer, api: EnvloApiClient): void {
     {
       title: "Wait for email",
       description:
-        "Poll the Envlo API until a new message arrives in the inbox, or the wait ends (max 20s).",
+        "Wait until a new unread inbound message arrives, or 20 seconds pass. The wait starts when this tool is called. Mail this agent just sent does not match.",
       inputSchema: waitForEmailInputSchema,
       annotations: { readOnlyHint: true },
     },
@@ -314,7 +310,10 @@ export function registerApiTools(server: McpServer, api: EnvloApiClient): void {
             ...(args.labels !== undefined ? { labels: args.labels } : {}),
           },
         );
-        return toolJson(result);
+        return toolJson({
+          ...result,
+          ...attachmentReport(args.attachments?.length, false, APP_FILES_NOT_SENT),
+        });
       } catch (err) {
         return toolError(err instanceof Error ? err.message : String(err));
       }
@@ -345,7 +344,7 @@ export function registerApiTools(server: McpServer, api: EnvloApiClient): void {
     {
       title: "Send email",
       description:
-        "Send mail through the Envlo API. Call get_send_quota first to see how many sends are left. If that says to call claim, have a person open the claim link before sending.",
+        "Send mail through the Envlo API. Pass inboxId to start a new email. Pass threadId to reply, and omit inboxId. Call get_send_quota first. If that says to call claim, have a person open the claim link before sending.",
       inputSchema: sendEmailInputSchema,
       annotations: { readOnlyHint: false, destructiveHint: true },
     },
@@ -362,7 +361,13 @@ export function registerApiTools(server: McpServer, api: EnvloApiClient): void {
               ...(args.labels !== undefined ? { labels: args.labels } : {}),
             },
           );
-          return toolJson(result);
+          return toolJson({
+            ...result,
+            ...attachmentReport(args.attachments?.length, false, APP_FILES_NOT_SENT),
+          });
+        }
+        if (!args.inboxId) {
+          return toolError("Pass inboxId to start a new email, or threadId to reply.");
         }
         const result = await api.request(
           "POST",
@@ -374,7 +379,10 @@ export function registerApiTools(server: McpServer, api: EnvloApiClient): void {
             ...(args.labels !== undefined ? { labels: args.labels } : {}),
           },
         );
-        return toolJson(result);
+        return toolJson({
+          ...result,
+          ...attachmentReport(args.attachments?.length, false, APP_FILES_NOT_SENT),
+        });
       } catch (err) {
         return toolError(err instanceof Error ? err.message : String(err));
       }
@@ -421,13 +429,22 @@ export function registerApiTools(server: McpServer, api: EnvloApiClient): void {
             ...(args.labels !== undefined ? { labels: args.labels } : {}),
           },
         );
-        return toolJson({ ...((result as object) ?? {}), forwardedFrom: latest?.id ?? null });
+        return toolJson({
+          ...((result as object) ?? {}),
+          forwardedFrom: latest?.id ?? null,
+          ...attachmentReport(args.attachments?.length, false, APP_FILES_NOT_SENT),
+        });
       } catch (err) {
         return toolError(err instanceof Error ? err.message : String(err));
       }
     },
   );
 }
+
+type ApiUnreadMessage = ApiMessage & {
+  threadId: string;
+  inboxId: string;
+};
 
 async function waitForApiEmail(
   api: EnvloApiClient,
@@ -436,39 +453,35 @@ async function waitForApiEmail(
 ) {
   const timeoutMs = clampWaitTimeoutMs(args.timeoutMs);
   const started = Date.now();
-  const listPath = `/v1/threads?inboxId=${encodeURIComponent(args.inboxId)}`;
-  const initial = await api.request<{ threads: ApiThread[] }>("GET", listPath);
-  const seen = new Map(initial.threads.map((thread) => [thread.id, signature(thread)]));
+  const listPath = unreadMessagesPath({
+    inboxId: args.inboxId,
+    order: "newest",
+    limit: 100,
+  });
+  const initial = await api.request<{ messages: ApiUnreadMessage[] }>("GET", listPath);
+  const seen = new Set(initial.messages.map((message) => message.id));
 
   while (Date.now() - started < timeoutMs) {
     const remaining = timeoutMs - (Date.now() - started);
     await sleep(Math.min(1000, remaining), signal);
-    const listed = await api.request<{ threads: ApiThread[] }>("GET", listPath);
-    for (const thread of listed.threads) {
-      if (args.threadId && thread.id !== args.threadId) continue;
-      if (seen.get(thread.id) === signature(thread)) continue;
-      const detail = await api.request<{ thread: ApiThreadDetail }>(
-        "GET",
-        `/v1/threads/${encodeURIComponent(thread.id)}`,
-      );
-      const message = newestMatch(detail.thread.messages, args);
-      if (!message) {
-        seen.set(thread.id, signature(thread));
-        continue;
-      }
+    const listed = await api.request<{ messages: ApiUnreadMessage[] }>("GET", listPath);
+    const message = listed.messages.find(
+      (candidate) => !seen.has(candidate.id) && isWaitMatch(candidate, args),
+    );
+    if (message) {
       return {
         matched: true,
         reason: "inbound",
         waitedMs: Date.now() - started,
         timeoutMs,
         inboxId: args.inboxId,
-        threadId: thread.id,
+        threadId: message.threadId,
         message,
         subject: message.subject,
         fromAddress: message.fromAddress,
       };
     }
-    for (const thread of listed.threads) seen.set(thread.id, signature(thread));
+    for (const candidate of listed.messages) seen.add(candidate.id);
   }
 
   return {
@@ -502,15 +515,12 @@ function unreadThreadsPath(args: ListUnreadThreadsArgs): string {
   return `/v1/threads?${unreadQuery(args).toString()}`;
 }
 
-function newestMatch(messages: ApiMessage[], args: WaitForEmailArgs): ApiMessage | null {
+function isWaitMatch(message: ApiUnreadMessage, args: WaitForEmailArgs): boolean {
+  if (message.direction !== "inbound") return false;
+  if (args.threadId && message.threadId !== args.threadId) return false;
   const from = args.fromContains?.toLowerCase();
   const subject = args.subjectContains?.toLowerCase();
-  for (let i = messages.length - 1; i >= 0; i -= 1) {
-    const message = messages[i];
-    if (!message) continue;
-    if (from && !message.fromAddress.toLowerCase().includes(from)) continue;
-    if (subject && !message.subject.toLowerCase().includes(subject)) continue;
-    return message;
-  }
-  return null;
+  if (from && !message.fromAddress.toLowerCase().includes(from)) return false;
+  if (subject && !message.subject.toLowerCase().includes(subject)) return false;
+  return true;
 }

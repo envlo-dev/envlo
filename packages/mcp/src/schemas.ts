@@ -60,13 +60,15 @@ export const createInboxInputSchema = {
     .string()
     .email()
     .optional()
-    .describe("Inbox email address. Required when mail is stored locally."),
+    .describe(
+      "Full inbox address. Required with --local, where you choose the whole address. Against the Envlo app, only the part before @ is kept and the app assigns the domain.",
+    ),
   localPart: z
     .string()
     .min(1)
     .optional()
     .describe(
-      "Inbox name when talking to the Envlo API. The API assigns the domain. If omitted, the part before @ in address is used.",
+      "Inbox name when talking to the Envlo app. The app assigns the domain. If omitted, the part before @ in address is used.",
     ),
   displayName: z.string().min(1).optional().describe("Optional display name"),
   metadata: z.record(z.string(), z.unknown()).optional(),
@@ -200,12 +202,20 @@ export const replyToThreadInputSchema = {
 };
 
 export const sendEmailInputSchema = {
-  inboxId: z.string().min(1),
+  inboxId: z
+    .string()
+    .min(1)
+    .optional()
+    .describe("Required when starting a new email. Omit when threadId is set."),
   to: z.array(z.string().email()).min(1),
   subject: z.string().min(1),
   markdown: z.string().min(1),
-  /** Existing thread; when omitted a seed thread is created. */
-  threadId: z.string().min(1).optional(),
+  /** Existing thread. When set, inboxId is not required. */
+  threadId: z
+    .string()
+    .min(1)
+    .optional()
+    .describe("Reply on this thread. When set, inboxId is not required."),
   attachments: z.array(attachmentRefSchema).optional(),
   idempotencyKey: z.string().min(1).optional(),
   labels: labelsField,

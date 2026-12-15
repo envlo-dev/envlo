@@ -244,6 +244,22 @@ describe("ingestRawMime", () => {
     expect(ingested.injectionRisk).toBe("low");
   });
 
+  it("lets a custom classifier raise the score and never lower it", async () => {
+    const hidden = loadFixture("html-hidden-injection.eml");
+    const raised = await ingestRawMime(hidden, {
+      customClassifier: () => "high",
+    });
+    expect(raised.injectionRisk).toBe("high");
+    expect(raised.injectionReasons.some((reason) => reason.code === "custom.classifier")).toBe(
+      true,
+    );
+
+    const visible = await ingestRawMime(loadFixture("visible-injection.eml"), {
+      customClassifier: () => "low",
+    });
+    expect(visible.injectionRisk).toBe("high");
+  });
+
   it("returns null messageId when header is absent", async () => {
     const ingested = await ingestRawMime(loadFixture("missing-message-id.eml"));
     expect(ingested.messageId).toBeNull();

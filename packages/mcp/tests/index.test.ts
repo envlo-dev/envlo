@@ -1,21 +1,30 @@
 import { describe, expect, it } from "vitest";
 import {
+  APP_TOOL_NAMES,
   CORE_TOOL_NAMES,
   CURSOR_MCP_CONFIG_SNIPPET,
   clampWaitTimeoutMs,
   createMcpBanner,
   coreToolNameSchema,
+  listAppTools,
   listCoreTools,
   WAIT_FOR_EMAIL_MAX_MS,
 } from "../src/index.js";
 
 describe("@envlo/mcp meta", () => {
   it("exposes the core tools", () => {
-    expect(listCoreTools()).toHaveLength(11);
-    expect(CORE_TOOL_NAMES).toContain("setup");
-    expect(CORE_TOOL_NAMES).toContain("claim");
-    expect(CORE_TOOL_NAMES).toContain("create_api_key");
-    expect(CORE_TOOL_NAMES).not.toContain("manage_draft_approval");
+    expect(listCoreTools()).toHaveLength(8);
+    expect(CORE_TOOL_NAMES).not.toContain("setup");
+    expect(listAppTools()).toEqual(APP_TOOL_NAMES);
+    expect(APP_TOOL_NAMES).toContain("setup");
+    expect(APP_TOOL_NAMES).toContain("claim");
+    expect(APP_TOOL_NAMES).toContain("create_api_key");
+    expect(APP_TOOL_NAMES).toContain("get_send_quota");
+    expect(APP_TOOL_NAMES).toContain("list_unread_messages");
+    expect(APP_TOOL_NAMES).toContain("list_unread_threads");
+    expect(APP_TOOL_NAMES).toContain("label_message");
+    expect(APP_TOOL_NAMES).toContain("mark_message_read");
+    expect(APP_TOOL_NAMES).not.toContain("manage_draft_approval");
   });
 
   it("validates known tool names with zod", () => {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
-import { CALL_SETUP_FIRST, createEnvloMcpContext, createEnvloMcpServer } from "../src/index.js";
+import { CALL_SETUP_FIRST, EnvloApiClient, createEnvloMcpContext, createEnvloMcpServer } from "../src/index.js";
 
 async function callClaim(args: Record<string, unknown>, envKey?: string) {
   const previousKey = process.env.ENVLO_API_KEY;
@@ -10,6 +10,7 @@ async function callClaim(args: Record<string, unknown>, envKey?: string) {
   const ctx = await createEnvloMcpContext({
     stateDriver: "memory",
     bootstrapSenderFromEnv: false,
+    api: new EnvloApiClient({ baseUrl: "http://127.0.0.1:3000", apiKey: "" }),
   });
   const server = createEnvloMcpServer({ context: ctx });
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
