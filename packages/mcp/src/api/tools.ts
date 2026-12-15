@@ -327,7 +327,7 @@ export function registerApiTools(server: McpServer, api: EnvloApiClient): void {
           },
         );
         return toolJson({
-          ...result,
+          ...((result as object) ?? {}),
           ...attachmentReport(args.attachments?.length, false, APP_FILES_NOT_SENT),
         });
       } catch (err) {
@@ -378,7 +378,7 @@ export function registerApiTools(server: McpServer, api: EnvloApiClient): void {
             },
           );
           return toolJson({
-            ...result,
+            ...((result as object) ?? {}),
             ...attachmentReport(args.attachments?.length, false, APP_FILES_NOT_SENT),
           });
         }
@@ -396,7 +396,7 @@ export function registerApiTools(server: McpServer, api: EnvloApiClient): void {
           },
         );
         return toolJson({
-          ...result,
+          ...((result as object) ?? {}),
           ...attachmentReport(args.attachments?.length, false, APP_FILES_NOT_SENT),
         });
       } catch (err) {
