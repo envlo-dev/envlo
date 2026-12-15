@@ -177,6 +177,17 @@ export const readThreadInputSchema = {
   threadId: z.string().min(1),
 };
 
+export const createWebhookInputSchema = {
+  url: z.string().url(),
+  inboxId: z.string().min(1).optional(),
+};
+
+export const listWebhooksInputSchema = {};
+
+export const deleteWebhookInputSchema = {
+  webhookId: z.string().min(1),
+};
+
 export const waitForEmailInputSchema = {
   inboxId: z.string().min(1),
   /**
@@ -244,6 +255,9 @@ export const listUnreadThreadsArgs = z.object(listUnreadThreadsInputSchema);
 export const labelMessageArgs = z.object(labelMessageInputSchema);
 export const markMessageReadArgs = z.object(markMessageReadInputSchema);
 export const readThreadArgs = z.object(readThreadInputSchema);
+export const createWebhookArgs = z.object(createWebhookInputSchema);
+export const listWebhooksArgs = z.object(listWebhooksInputSchema);
+export const deleteWebhookArgs = z.object(deleteWebhookInputSchema);
 export const waitForEmailArgs = z.object(waitForEmailInputSchema);
 export const replyToThreadArgs = z.object(replyToThreadInputSchema);
 export const sendEmailArgs = z.object(sendEmailInputSchema);
@@ -259,6 +273,8 @@ export type ListUnreadThreadsArgs = z.infer<typeof listUnreadThreadsArgs>;
 export type LabelMessageArgs = z.infer<typeof labelMessageArgs>;
 export type MarkMessageReadArgs = z.infer<typeof markMessageReadArgs>;
 export type ReadThreadArgs = z.infer<typeof readThreadArgs>;
+export type CreateWebhookArgs = z.infer<typeof createWebhookArgs>;
+export type DeleteWebhookArgs = z.infer<typeof deleteWebhookArgs>;
 export type WaitForEmailArgs = z.infer<typeof waitForEmailArgs>;
 export type ReplyToThreadArgs = z.infer<typeof replyToThreadArgs>;
 export type SendEmailArgs = z.infer<typeof sendEmailArgs>;

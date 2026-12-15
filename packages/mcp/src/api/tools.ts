@@ -1,21 +1,24 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { clampWaitTimeoutMs } from "../bridge/wait.js";
 import { APP_FILES_NOT_SENT, attachmentReport, toolError, toolJson } from "../result.js";
 import {
   createInboxInputSchema,
+  createWebhookInputSchema,
+  deleteWebhookInputSchema,
   forwardThreadInputSchema,
   getSendQuotaInputSchema,
   listInboxesInputSchema,
   listMessagesInputSchema,
   listUnreadMessagesInputSchema,
   listUnreadThreadsInputSchema,
+  listWebhooksInputSchema,
   labelMessageInputSchema,
   markMessageReadInputSchema,
   readThreadInputSchema,
   replyToThreadInputSchema,
   sendEmailInputSchema,
-  waitForEmailInputSchema,
   type CreateInboxArgs,
+  type CreateWebhookArgs,
+  type DeleteWebhookArgs,
   type ForwardThreadArgs,
   type ListMessagesArgs,
   type ListUnreadMessagesArgs,
@@ -25,11 +28,8 @@ import {
   type ReadThreadArgs,
   type ReplyToThreadArgs,
   type SendEmailArgs,
-  type WaitForEmailArgs,
 } from "../schemas.js";
 import { EnvloApiClient } from "./client.js";
-
-type ToolExtra = { signal: AbortSignal };
 
 type ApiThread = {
   id: string;
@@ -57,27 +57,9 @@ function localPartFrom(args: CreateInboxArgs): string {
   return at > 0 ? address.slice(0, at) : address;
 }
 
-function sleep(ms: number, signal: AbortSignal): Promise<void> {
-  return new Promise((resolve, reject) => {
-    if (signal.aborted) {
-      reject(new DOMException("aborted", "AbortError"));
-      return;
-    }
-    const timer = setTimeout(resolve, ms);
-    signal.addEventListener(
-      "abort",
-      () => {
-        clearTimeout(timer);
-        reject(new DOMException("aborted", "AbortError"));
-      },
-      { once: true },
-    );
-  });
-}
-
 /**
  * Inbox and mail tools backed by the Envlo machine API instead of the local store.
- * `get_send_quota`, `list_unread_messages`, `list_unread_threads`, `label_message`, and `mark_message_read` exist only on this path.
+ * Quota, unread lists, labels, read state, and webhooks exist only on this path.
  */
 export function registerApiTools(server: McpServer, api: EnvloApiClient): void {
   server.registerTool(
@@ -155,7 +137,7 @@ export function registerApiTools(server: McpServer, api: EnvloApiClient): void {
     {
       title: "List unread messages",
       description:
-        "List mail the agent has not marked read, newest first. Pass labels to require every label on the message. Pass order oldest for the reverse. Optional inboxId. Pass offset while hasMore is true. Sent mail is already read. Opening a thread does not mark mail read.",
+        "Check for mail the agent has not marked read. This returns immediately. Pass labels to require every label on the message. Pass order oldest for the reverse. Optional inboxId. Pass offset while hasMore is true. Sent mail is already read. Opening a thread does not mark mail read.",
       inputSchema: listUnreadMessagesInputSchema,
       annotations: { readOnlyHint: true },
     },
@@ -263,27 +245,61 @@ export function registerApiTools(server: McpServer, api: EnvloApiClient): void {
   );
 
   server.registerTool(
-    "wait_for_email",
+    "create_webhook",
     {
-      title: "Wait for email",
+      title: "Create webhook",
       description:
-        "Wait until a new unread inbound message arrives, or 20 seconds pass. The wait starts when this tool is called. Mail this agent just sent does not match.",
-      inputSchema: waitForEmailInputSchema,
+        "Register an https URL that receives message.received when new inbound mail is stored. The event contains inbox, thread, and message ids. Read the message with read_thread. The signing secret is returned once. The URL must answer the verification challenge before the webhook is saved.",
+      inputSchema: createWebhookInputSchema,
+      annotations: { readOnlyHint: false, destructiveHint: false },
+    },
+    async (args: CreateWebhookArgs) => {
+      try {
+        const created = await api.request("POST", "/v1/webhooks", {
+          url: args.url,
+          ...(args.inboxId ? { inboxId: args.inboxId } : {}),
+        });
+        return toolJson(created);
+      } catch (err) {
+        return toolError(err instanceof Error ? err.message : String(err));
+      }
+    },
+  );
+
+  server.registerTool(
+    "list_webhooks",
+    {
+      title: "List webhooks",
+      description: "List message.received webhooks for this environment. The signing secret is not included.",
+      inputSchema: listWebhooksInputSchema,
       annotations: { readOnlyHint: true },
     },
-    async (args: WaitForEmailArgs, extra: ToolExtra) => {
+    async () => {
       try {
-        return toolJson(await waitForApiEmail(api, args, extra.signal));
+        const listed = await api.request("GET", "/v1/webhooks");
+        return toolJson(listed);
       } catch (err) {
-        if (err instanceof DOMException && err.name === "AbortError") {
-          return toolJson({
-            matched: false,
-            reason: "aborted",
-            inboxId: args.inboxId,
-            threadId: args.threadId ?? null,
-            message: null,
-          });
-        }
+        return toolError(err instanceof Error ? err.message : String(err));
+      }
+    },
+  );
+
+  server.registerTool(
+    "delete_webhook",
+    {
+      title: "Delete webhook",
+      description: "Stop sending message.received events to a webhook.",
+      inputSchema: deleteWebhookInputSchema,
+      annotations: { readOnlyHint: false, destructiveHint: true },
+    },
+    async (args: DeleteWebhookArgs) => {
+      try {
+        const deleted = await api.request(
+          "DELETE",
+          `/v1/webhooks/${encodeURIComponent(args.webhookId)}`,
+        );
+        return toolJson(deleted);
+      } catch (err) {
         return toolError(err instanceof Error ? err.message : String(err));
       }
     },
@@ -441,62 +457,6 @@ export function registerApiTools(server: McpServer, api: EnvloApiClient): void {
   );
 }
 
-type ApiUnreadMessage = ApiMessage & {
-  threadId: string;
-  inboxId: string;
-};
-
-async function waitForApiEmail(
-  api: EnvloApiClient,
-  args: WaitForEmailArgs,
-  signal: AbortSignal,
-) {
-  const timeoutMs = clampWaitTimeoutMs(args.timeoutMs);
-  const started = Date.now();
-  const listPath = unreadMessagesPath({
-    inboxId: args.inboxId,
-    order: "newest",
-    limit: 100,
-  });
-  const initial = await api.request<{ messages: ApiUnreadMessage[] }>("GET", listPath);
-  const seen = new Set(initial.messages.map((message) => message.id));
-
-  while (Date.now() - started < timeoutMs) {
-    const remaining = timeoutMs - (Date.now() - started);
-    await sleep(Math.min(1000, remaining), signal);
-    const listed = await api.request<{ messages: ApiUnreadMessage[] }>("GET", listPath);
-    const message = listed.messages.find(
-      (candidate) => !seen.has(candidate.id) && isWaitMatch(candidate, args),
-    );
-    if (message) {
-      return {
-        matched: true,
-        reason: "inbound",
-        waitedMs: Date.now() - started,
-        timeoutMs,
-        inboxId: args.inboxId,
-        threadId: message.threadId,
-        message,
-        subject: message.subject,
-        fromAddress: message.fromAddress,
-      };
-    }
-    for (const candidate of listed.messages) seen.add(candidate.id);
-  }
-
-  return {
-    matched: false,
-    reason: "timeout",
-    waitedMs: Date.now() - started,
-    timeoutMs,
-    inboxId: args.inboxId,
-    threadId: args.threadId ?? null,
-    message: null,
-    subject: null,
-    fromAddress: null,
-  };
-}
-
 function unreadQuery(args: ListUnreadMessagesArgs | ListUnreadThreadsArgs): URLSearchParams {
   const params = new URLSearchParams({ unread: "true" });
   if (args.inboxId) params.set("inboxId", args.inboxId);
@@ -513,14 +473,4 @@ function unreadMessagesPath(args: ListUnreadMessagesArgs): string {
 
 function unreadThreadsPath(args: ListUnreadThreadsArgs): string {
   return `/v1/threads?${unreadQuery(args).toString()}`;
-}
-
-function isWaitMatch(message: ApiUnreadMessage, args: WaitForEmailArgs): boolean {
-  if (message.direction !== "inbound") return false;
-  if (args.threadId && message.threadId !== args.threadId) return false;
-  const from = args.fromContains?.toLowerCase();
-  const subject = args.subjectContains?.toLowerCase();
-  if (from && !message.fromAddress.toLowerCase().includes(from)) return false;
-  if (subject && !message.subject.toLowerCase().includes(subject)) return false;
-  return true;
 }

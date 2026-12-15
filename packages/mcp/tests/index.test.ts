@@ -24,6 +24,10 @@ describe("@envlo/mcp meta", () => {
     expect(APP_TOOL_NAMES).toContain("list_unread_threads");
     expect(APP_TOOL_NAMES).toContain("label_message");
     expect(APP_TOOL_NAMES).toContain("mark_message_read");
+    expect(APP_TOOL_NAMES).toContain("create_webhook");
+    expect(APP_TOOL_NAMES).toContain("list_webhooks");
+    expect(APP_TOOL_NAMES).toContain("delete_webhook");
+    expect(APP_TOOL_NAMES).not.toContain("wait_for_email");
     expect(APP_TOOL_NAMES).not.toContain("manage_draft_approval");
   });
 

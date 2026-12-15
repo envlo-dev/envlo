@@ -123,6 +123,8 @@ describe("API-backed tools", () => {
     expect(names).toContain("list_unread_threads");
     expect(names).toContain("label_message");
     expect(names).toContain("mark_message_read");
+    expect(names).toContain("create_webhook");
+    expect(names).not.toContain("wait_for_email");
     expect(names).not.toContain("manage_draft_approval");
 
     expect(parsed.inbox.address).toBe("agent@dev.agent.envlomail.com");
@@ -348,36 +350,17 @@ describe("API-backed tools", () => {
     }
   });
 
-  it("wait_for_email matches new unread inbound mail and skips mail the agent sent", async () => {
-    let polls = 0;
-    const fetchImpl = async () => {
-      polls += 1;
-      const messages =
-        polls === 1
-          ? []
-          : [
-              {
-                id: "msg_sent",
-                threadId: "thr_1",
-                inboxId: "inb_1",
-                direction: "outbound",
-                fromAddress: "agent@dev.agent.envlomail.com",
-                subject: "Hello",
-                textBody: "sent",
-                read: false,
-              },
-              {
-                id: "msg_in",
-                threadId: "thr_1",
-                inboxId: "inb_1",
-                direction: "inbound",
-                fromAddress: "person@acme.com",
-                subject: "Re: Hello",
-                textBody: "reply",
-                read: false,
-              },
-            ];
-      return new Response(JSON.stringify({ messages, hasMore: false }), { status: 200 });
+  it("create_webhook registers the callback and returns the signing secret", async () => {
+    const calls: Array<{ url: string; init?: RequestInit }> = [];
+    const fetchImpl = async (url: string, init?: RequestInit) => {
+      calls.push({ url, init });
+      return new Response(
+        JSON.stringify({
+          webhook: { id: "whk_1", url: "https://example.com/envlo", inboxId: null },
+          secret: "whsec_test",
+        }),
+        { status: 201 },
+      );
     };
     const ctx = await createEnvloMcpContext({
       stateDriver: "memory",
@@ -394,15 +377,15 @@ describe("API-backed tools", () => {
     await client.connect(clientTransport);
 
     const result = await client.callTool({
-      name: "wait_for_email",
-      arguments: { inboxId: "inb_1", timeoutMs: 40 },
+      name: "create_webhook",
+      arguments: { url: "https://example.com/envlo" },
     });
     const text = (result.content as Array<{ text?: string }>).map((part) => part.text ?? "").join("");
-    const parsed = JSON.parse(text) as {
-      matched: boolean;
-      message: { id: string } | null;
-    };
-    expect(parsed.matched).toBe(true);
-    expect(parsed.message?.id).toBe("msg_in");
+    const parsed = JSON.parse(text) as { secret: string; webhook: { id: string } };
+    expect(parsed.secret).toBe("whsec_test");
+    expect(parsed.webhook.id).toBe("whk_1");
+    expect(calls[0]?.url).toBe("http://localhost:3000/v1/webhooks");
+    expect(calls[0]?.init?.method).toBe("POST");
+    expect(JSON.parse(String(calls[0]?.init?.body))).toEqual({ url: "https://example.com/envlo" });
   });
 });
