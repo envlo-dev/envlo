@@ -9,6 +9,7 @@ async function callSetup(args: Record<string, unknown>) {
   const ctx = await createEnvloMcpContext({
     stateDriver: "memory",
     bootstrapSenderFromEnv: false,
+    api: new EnvloApiClient({ baseUrl: "http://127.0.0.1:3000", apiKey: "" }),
   });
   const server = createEnvloMcpServer({ context: ctx });
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();

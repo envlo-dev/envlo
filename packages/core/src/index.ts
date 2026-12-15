@@ -5,7 +5,7 @@
  * runs on Node.js, Cloudflare Workers/Pages, Deno, and Bun.
  */
 
-export const ENVLO_CORE_VERSION = "0.0.0" as const;
+export const ENVLO_CORE_VERSION = "1.0.0" as const;
 
 export type EnvloRuntime = "node" | "cloudflare" | "deno" | "bun" | "unknown";
 

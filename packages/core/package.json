@@ -1,8 +1,16 @@
 {
   "name": "@envlo/core",
-  "version": "0.0.0",
+  "version": "1.0.0",
   "description": "MIME firewall, DOM sanitizer, and email state engine for AI agents",
   "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/envlo-dev/envlo.git",
+    "directory": "packages/core"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
   "type": "module",
   "main": "./dist/index.cjs",
   "module": "./dist/index.js",

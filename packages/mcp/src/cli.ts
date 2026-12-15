@@ -2,10 +2,10 @@
 /**
  * `npx @envlo/mcp` / `envlo-mcp` entrypoint.
  *
- * Default: stdio MCP transport (Cursor, Claude Code).
- * `--http [port]` : Streamable HTTP (Playwright / remote / webhooks).
- * `--local` : zero-tunnel inbound — SMTP :1025 + optional IMAP IDLE + HTTP webhook.
- * `--smtp-port [n]` / `--no-smtp` / `--no-http` : local inbound toggles.
+ * Default: stdio. Mail goes through the Envlo app.
+ * `--http [port]` : agent connects over HTTP instead of stdio.
+ * `--local` : do not call the Envlo app. Mail, Core, and tools stay on this machine.
+ * `--smtp-port [n]` / `--no-smtp` / `--no-http` : only apply with `--local`.
  */
 import { EnvloApiClient } from "./api/client.js";
 import { readEnvloApiBaseUrl } from "./api/config.js";
@@ -17,12 +17,7 @@ import {
   readLocalInboundConfig,
   startLocalInbound,
 } from "./inbound/local-runtime.js";
-import {
-  readSandboxBridgeConfig,
-  startSandboxBridge,
-  type SandboxBridgeHandle,
-} from "./inbound/sandbox-client.js";
-import { listCoreTools } from "./tools-meta.js";
+import { listAppTools, listLocalTools } from "./tools-meta.js";
 import {
   buildInboundHealthStats,
   startHttpServer,
@@ -34,11 +29,13 @@ function printHelp(): void {
     createMcpBanner(),
     "",
     "Usage:",
-    "  envlo-mcp                      Start MCP over stdio (default)",
-    "  envlo-mcp --http [port]        Streamable HTTP (default port 8787)",
-    "  envlo-mcp --local              SMTP :1025 + IMAP IDLE + HTTP webhook",
+    "  envlo-mcp                      Agent over stdio. Mail goes through the Envlo app.",
+    "  envlo-mcp --http [port]        Agent over HTTP instead of stdio (default port 8787).",
+    "  envlo-mcp --local              Do not call the Envlo app. Everything stays on this machine.",
     "  envlo-mcp --local --smtp-port 1025",
-    "  envlo-mcp --local --no-http    Inbound without webhook listener",
+    "                                 Change the local SMTP port. Only applies with --local.",
+    "  envlo-mcp --local --no-smtp    Turn off local SMTP. Only applies with --local.",
+    "  envlo-mcp --local --no-http    Turn off the local webhook server. Only applies with --local.",
     "  envlo-mcp --help               Show this help",
     "",
     "Inbound transports (Section 4.1 / ticket #13):",
@@ -58,14 +55,15 @@ function printHelp(): void {
     "                                 When unset, call setup. This process keeps that key for later tools.",
     "                                 Save it in the MCP config so the next launch has it.",
     "  ENVLO_API_URL                  API base URL (default https://api.envlo.dev).",
-    "                                 --local uses the local inbox on this machine instead.",
-    "  ENVLO_SANDBOX_URL              Cloudflare sandbox gateway (ticket #14)",
-    "  ENVLO_SANDBOX_SESSION_TOKEN / ENVLO_SANDBOX_INBOX_ID  (optional reuse)",
+    "                                 Ignored with --local. --local does not call the Envlo app.",
     "",
     "Cursor / Claude Code (mcp.json):",
     CURSOR_MCP_CONFIG_SNIPPET,
     "",
-    `Tools: ${listCoreTools().join(", ")}`,
+    "Tools with the Envlo app:",
+    `  ${listAppTools().join(", ")}`,
+    "Tools with --local (this machine only):",
+    `  ${listLocalTools().join(", ")}`,
     "(manage_draft_approval is intentionally not exposed)",
   ];
   process.stderr.write(`${lines.join("\n")}\n`);
@@ -113,15 +111,6 @@ async function main(): Promise<void> {
   let stopInbound: (() => Promise<void>) | null = null;
   let inboundRuntime: Awaited<ReturnType<typeof startLocalInbound>> | null =
     null;
-  let sandboxBridge: SandboxBridgeHandle | null = null;
-
-  const sandboxConfig = readSandboxBridgeConfig(process.env);
-  if (sandboxConfig) {
-    sandboxBridge = await startSandboxBridge(ctx, sandboxConfig);
-    process.stderr.write(
-      `Sandbox bridge → ${sandboxConfig.baseUrl} inbox ${sandboxBridge.address}\n`,
-    );
-  }
 
   if (args.local) {
     const inboundConfig = readLocalInboundConfig(process.env, {
@@ -140,7 +129,7 @@ async function main(): Promise<void> {
     stopInbound = inboundRuntime.stop;
     const smtpInfo = inboundRuntime.smtp?.address;
     process.stderr.write(
-      `${createMcpBanner()}\n--local inbound ready` +
+      `${createMcpBanner()}\n--local: not calling the Envlo app. Everything stays on this machine.` +
         (smtpInfo
           ? ` | SMTP ${smtpInfo.host}:${smtpInfo.port}`
           : " | SMTP off") +
@@ -175,7 +164,6 @@ async function main(): Promise<void> {
       );
 
       const shutdown = async () => {
-        if (sandboxBridge) await sandboxBridge.stop();
         if (stopInbound) await stopInbound();
         await httpServer.close();
         await ctx.close();
@@ -192,7 +180,6 @@ async function main(): Promise<void> {
   }
 
   const shutdown = async () => {
-    if (sandboxBridge) await sandboxBridge.stop();
     if (stopInbound) await stopInbound();
     await ctx.close();
   };

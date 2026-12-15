@@ -1,8 +1,16 @@
 {
   "name": "@envlo/mcp",
-  "version": "0.0.0",
+  "version": "1.0.0",
   "description": "MCP server exposing Envlo inbox tools over stdio and Streamable HTTP",
   "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/envlo-dev/envlo.git",
+    "directory": "packages/mcp"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
   "type": "module",
   "bin": {
     "envlo-mcp": "./dist/cli.js"

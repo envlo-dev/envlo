@@ -12,7 +12,7 @@ import type { ApiSession } from "./api/session.js";
 import { registerSetupTool } from "./api/setup.js";
 import { registerCreateApiKeyTool } from "./api/signup.js";
 import { registerApiTools } from "./api/tools.js";
-import { toolError, toolJson } from "./result.js";
+import { LOCAL_FILES_NOT_SENT, attachmentReport, toolError, toolJson } from "./result.js";
 import {
   createInboxInputSchema,
   forwardThreadInputSchema,
@@ -54,22 +54,22 @@ async function withToolLog<T>(
 
 /**
  * Register the core tools. Never registers `manage_draft_approval`.
- * `setup`, `claim`, and `create_api_key` are always available.
- * When the context has an API client, mail tools call the Envlo API.
- * Without one (`--local`), mail tools use the local store.
+ * When the context has an API client, mail tools call the Envlo API, and
+ * `setup`, `claim`, and `create_api_key` are available.
+ * Without one (`--local`), those three are absent and mail stays on this machine.
  */
 export function registerCoreTools(
   server: McpServer,
   ctx: EnvloMcpContext,
 ): void {
-  const session: ApiSession = {
-    rememberApiKey: (apiKey) => ctx.api?.setApiKey(apiKey),
-    currentApiKey: () => ctx.api?.currentApiKey(),
-  };
-  registerSetupTool(server, session);
-  registerClaimTool(server, session);
-  registerCreateApiKeyTool(server, session);
   if (ctx.api) {
+    const session: ApiSession = {
+      rememberApiKey: (apiKey) => ctx.api?.setApiKey(apiKey),
+      currentApiKey: () => ctx.api?.currentApiKey(),
+    };
+    registerSetupTool(server, session);
+    registerClaimTool(server, session);
+    registerCreateApiKeyTool(server, session);
     registerApiTools(server, ctx.api);
     return;
   }
@@ -264,7 +264,14 @@ export function registerCoreTools(
               ? { idempotencyKey: args.idempotencyKey }
               : {}),
           });
-          return toolJson(result);
+          return toolJson({
+            ...result,
+            ...attachmentReport(
+              args.attachments?.length,
+              result.disposition === "AUTO_SEND",
+              LOCAL_FILES_NOT_SENT,
+            ),
+          });
         } catch (err) {
           return toolError(err instanceof Error ? err.message : String(err));
         }
@@ -276,15 +283,24 @@ export function registerCoreTools(
     {
       title: "Send email",
       description:
-        "Send a new email from an inbox. Creates a seed thread when threadId is omitted. Policy may require human approval.",
+        "Send a new email from an inbox, or reply when threadId is set. inboxId is required only for a new email. Policy may require human approval.",
       inputSchema: sendEmailInputSchema,
       annotations: { readOnlyHint: false, destructiveHint: true },
     },
     async (args: SendEmailArgs) =>
       withToolLog("send_email", async () => {
         try {
+          let inboxId = args.inboxId;
+          if (!inboxId && args.threadId) {
+            const existing = await ctx.state.readThread(args.threadId);
+            if (!existing) return toolError(`thread not found: ${args.threadId}`);
+            inboxId = existing.thread.inboxId;
+          }
+          if (!inboxId) {
+            return toolError("Pass inboxId to start a new email, or threadId to reply.");
+          }
           const threadId = await ensureSendThread(ctx, {
-            inboxId: args.inboxId,
+            inboxId,
             to: args.to,
             subject: args.subject,
             ...(args.threadId !== undefined
@@ -293,7 +309,7 @@ export function registerCoreTools(
           });
           const result = await runOutboundTool(ctx, {
             tool: "send_email",
-            inboxId: args.inboxId,
+            inboxId,
             threadId,
             to: args.to,
             subject: args.subject,
@@ -318,7 +334,15 @@ export function registerCoreTools(
               ? { idempotencyKey: args.idempotencyKey }
               : {}),
           });
-          return toolJson({ ...result, threadId });
+          return toolJson({
+            ...result,
+            threadId,
+            ...attachmentReport(
+              args.attachments?.length,
+              result.disposition === "AUTO_SEND",
+              LOCAL_FILES_NOT_SENT,
+            ),
+          });
         } catch (err) {
           return toolError(err instanceof Error ? err.message : String(err));
         }
@@ -384,7 +408,14 @@ export function registerCoreTools(
               ? { idempotencyKey: args.idempotencyKey }
               : {}),
           });
-          return toolJson(result);
+          return toolJson({
+            ...result,
+            ...attachmentReport(
+              args.attachments?.length,
+              result.disposition === "AUTO_SEND",
+              LOCAL_FILES_NOT_SENT,
+            ),
+          });
         } catch (err) {
           return toolError(err instanceof Error ? err.message : String(err));
         }

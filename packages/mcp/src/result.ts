@@ -13,6 +13,24 @@ export function toolJson(data: unknown, isError = false): CallToolResult {
   };
 }
 
+/** Tell the agent whether the files it passed were part of the email. */
+export function attachmentReport(
+  requested: number | undefined,
+  sent: boolean,
+  notice: string,
+): Record<string, unknown> {
+  const count = requested ?? 0;
+  if (count === 0) return {};
+  if (sent) return { attachmentsSent: true, attachmentsNotSent: 0 };
+  return { attachmentsSent: false, attachmentsNotSent: count, attachmentNotice: notice };
+}
+
+export const APP_FILES_NOT_SENT =
+  "The email was sent. The files were not sent. The Envlo app does not attach files yet.";
+
+export const LOCAL_FILES_NOT_SENT =
+  "The email was not sent, so the files were not sent.";
+
 export function toolError(message: string, details?: unknown): CallToolResult {
   return toolJson(
     {

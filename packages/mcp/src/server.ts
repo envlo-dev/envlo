@@ -11,11 +11,12 @@ export const ENVLO_MCP_INSTRUCTIONS = [
   "Call setup first when this process has no API key. setup creates an organization, an API key, and an inbox. This process keeps that key, so later tools in this session use it. Tell the person to save apiKey as ENVLO_API_KEY in the Envlo MCP settings so the next launch has it.",
   "Call claim after setup and have a person open the link. Sending stays off until that person claims the organization. The same API key can send after that. Call get_send_quota before sending.",
   "Fetching a thread does not mark mail read. Call mark_message_read after you have handled a message.",
+  "New inbound mail is pushed to a webhook you register with create_webhook. The event contains inbox, thread, and message ids. Read the message with read_thread. Call list_unread_messages to check for mail yourself. That call returns immediately.",
 ].join(" ");
 
 /** Shown when the process was started with --local. */
 export const ENVLO_LOCAL_MCP_INSTRUCTIONS =
-  "This process was started with --local. Inbox and mail tools use the local store on this machine. A normal start, without --local, talks to https://api.envlo.dev.";
+  "This process was started with --local. It does not call the Envlo app. The inbox, mail, and Core stay on this machine. A normal start, without --local, talks to https://api.envlo.dev.";
 
 export type CreateEnvloMcpServerOptions = {
   context: EnvloMcpContext;

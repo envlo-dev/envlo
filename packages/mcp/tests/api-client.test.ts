@@ -113,6 +113,20 @@ describe("API-backed tools", () => {
     const text = (result.content as Array<{ text?: string }>).map((part) => part.text ?? "").join("");
     const parsed = JSON.parse(text) as { inbox: { address: string } };
 
+    const listed = await client.listTools();
+    const names = listed.tools.map((tool) => tool.name);
+    expect(names).toContain("setup");
+    expect(names).toContain("claim");
+    expect(names).toContain("create_api_key");
+    expect(names).toContain("get_send_quota");
+    expect(names).toContain("list_unread_messages");
+    expect(names).toContain("list_unread_threads");
+    expect(names).toContain("label_message");
+    expect(names).toContain("mark_message_read");
+    expect(names).toContain("create_webhook");
+    expect(names).not.toContain("wait_for_email");
+    expect(names).not.toContain("manage_draft_approval");
+
     expect(parsed.inbox.address).toBe("agent@dev.agent.envlomail.com");
     expect(calls[0]?.url).toBe("http://localhost:3000/v1/inboxes");
     expect(calls[0]?.init?.method).toBe("POST");
@@ -300,6 +314,7 @@ describe("API-backed tools", () => {
       const ctx = await createEnvloMcpContext({
         stateDriver: "memory",
         bootstrapSenderFromEnv: false,
+        api: new EnvloApiClient({ baseUrl: "http://localhost:3000", apiKey: "" }),
       });
       const server = createEnvloMcpServer({ context: ctx });
       const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
@@ -333,5 +348,44 @@ describe("API-backed tools", () => {
       if (previousUrl === undefined) delete process.env.ENVLO_API_URL;
       else process.env.ENVLO_API_URL = previousUrl;
     }
+  });
+
+  it("create_webhook registers the callback and returns the signing secret", async () => {
+    const calls: Array<{ url: string; init?: RequestInit }> = [];
+    const fetchImpl = async (url: string, init?: RequestInit) => {
+      calls.push({ url, init });
+      return new Response(
+        JSON.stringify({
+          webhook: { id: "whk_1", url: "https://example.com/envlo", inboxId: null },
+          secret: "whsec_test",
+        }),
+        { status: 201 },
+      );
+    };
+    const ctx = await createEnvloMcpContext({
+      stateDriver: "memory",
+      bootstrapSenderFromEnv: false,
+      api: new EnvloApiClient(
+        { baseUrl: "http://localhost:3000", apiKey: "envlo_test_key" },
+        fetchImpl,
+      ),
+    });
+    const server = createEnvloMcpServer({ context: ctx });
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    const client = new Client({ name: "test", version: "0.0.0" });
+    await server.connect(serverTransport);
+    await client.connect(clientTransport);
+
+    const result = await client.callTool({
+      name: "create_webhook",
+      arguments: { url: "https://example.com/envlo" },
+    });
+    const text = (result.content as Array<{ text?: string }>).map((part) => part.text ?? "").join("");
+    const parsed = JSON.parse(text) as { secret: string; webhook: { id: string } };
+    expect(parsed.secret).toBe("whsec_test");
+    expect(parsed.webhook.id).toBe("whk_1");
+    expect(calls[0]?.url).toBe("http://localhost:3000/v1/webhooks");
+    expect(calls[0]?.init?.method).toBe("POST");
+    expect(JSON.parse(String(calls[0]?.init?.body))).toEqual({ url: "https://example.com/envlo" });
   });
 });
