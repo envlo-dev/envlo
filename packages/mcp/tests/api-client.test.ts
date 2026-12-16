@@ -300,6 +300,34 @@ describe("API-backed tools", () => {
     const originalFetch = globalThis.fetch;
     globalThis.fetch = (async (url: string, init?: RequestInit) => {
       calls.push({ url: String(url), init });
+      const path = String(url);
+      const body = init?.body ? (JSON.parse(String(init.body)) as { slug?: string }) : {};
+      if (path.endsWith("/v1/agent/organizations")) {
+        return new Response(
+          JSON.stringify({
+            organization: { id: "org1", slug: "agent" },
+            bootstrapToken: "boot",
+            purgeAt: "2026-12-23T00:00:00.000Z",
+          }),
+          { status: 201 },
+        );
+      }
+      if (path.endsWith("/v1/agent/users")) {
+        return new Response(
+          JSON.stringify({ user: { id: "user1", purgeAt: "2026-12-23T00:00:00.000Z" } }),
+          { status: 201 },
+        );
+      }
+      if (path.endsWith("/v1/agent/members")) {
+        return new Response(JSON.stringify({ member: { id: "member1" } }), { status: 201 });
+      }
+      if (path.endsWith("/v1/agent/environments")) {
+        const slug = body.slug === "prod" ? "prod" : "dev";
+        return new Response(
+          JSON.stringify({ environment: { id: slug === "prod" ? "env-prod" : "env-dev", slug } }),
+          { status: 201 },
+        );
+      }
       return new Response(
         JSON.stringify({
           apiKey: "envlo_test_secret",
@@ -338,11 +366,25 @@ describe("API-backed tools", () => {
       expect(parsed.canSend).toBe(true);
       expect(parsed.saveAs).toBe("ENVLO_API_KEY");
       expect(parsed.requiredAction).toContain("call claim");
-      expect(calls[0]?.url).toBe("http://localhost:3000/v1/agent/keys");
-      expect(calls[0]?.init?.method).toBe("POST");
-      const headers = calls[0]?.init?.headers as Record<string, string>;
+      expect(calls.map((call) => new URL(call.url).pathname)).toEqual([
+        "/v1/agent/organizations",
+        "/v1/agent/users",
+        "/v1/agent/members",
+        "/v1/agent/environments",
+        "/v1/agent/environments",
+        "/v1/agent/keys",
+      ]);
+      const keyCall = calls.find((call) => call.url.endsWith("/v1/agent/keys"));
+      expect(keyCall?.init?.method).toBe("POST");
+      const headers = keyCall?.init?.headers as Record<string, string>;
       expect(headers.Authorization).toBeUndefined();
-      expect(JSON.parse(String(calls[0]?.init?.body))).toEqual({ name: "Colleague" });
+      expect(JSON.parse(String(calls[0]?.init?.body))).toEqual({});
+      expect(JSON.parse(String(keyCall?.init?.body))).toEqual({
+        organizationId: "org1",
+        bootstrapToken: "boot",
+        environmentId: "env-dev",
+        name: "Colleague",
+      });
     } finally {
       globalThis.fetch = originalFetch;
       if (previousUrl === undefined) delete process.env.ENVLO_API_URL;

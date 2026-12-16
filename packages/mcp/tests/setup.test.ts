@@ -5,6 +5,52 @@ import { EnvloApiClient, createEnvloMcpContext, createEnvloMcpServer } from "../
 import { SAVE_API_KEY } from "../src/api/setup.js";
 import { ENVLO_MCP_INSTRUCTIONS } from "../src/server.js";
 
+function provisionResponse(url: string, init?: RequestInit): Response {
+  const path = String(url);
+  const body = init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : {};
+  if (path.endsWith("/v1/agent/organizations")) {
+    return new Response(
+      JSON.stringify({
+        organization: { id: "org1", name: "Agent", slug: "agent" },
+        bootstrapToken: "boot",
+        purgeAt: "2026-12-23T00:00:00.000Z",
+      }),
+      { status: 201 },
+    );
+  }
+  if (path.endsWith("/v1/agent/users")) {
+    return new Response(
+      JSON.stringify({ user: { id: "user1", purgeAt: "2026-12-23T00:00:00.000Z" } }),
+      { status: 201 },
+    );
+  }
+  if (path.endsWith("/v1/agent/members")) {
+    return new Response(JSON.stringify({ member: { id: "member1", userId: "user1" } }), { status: 201 });
+  }
+  if (path.endsWith("/v1/agent/environments")) {
+    const slug = body.slug === "prod" ? "prod" : "dev";
+    return new Response(
+      JSON.stringify({
+        environment: { id: slug === "prod" ? "env-prod" : "env-dev", slug, name: body.name, isProduction: slug === "prod" },
+      }),
+      { status: 201 },
+    );
+  }
+  if (path.endsWith("/v1/agent/keys")) {
+    return new Response(
+      JSON.stringify({ apiKey: "envlo_test_secret", organization: { id: "org1", slug: "agent" } }),
+      { status: 201 },
+    );
+  }
+  if (init?.method === "GET") {
+    return new Response(JSON.stringify({ inboxes: [] }), { status: 200 });
+  }
+  return new Response(
+    JSON.stringify({ inbox: { id: "inb1", address: "inbox@dev.agent.envlomail.com" } }),
+    { status: 201 },
+  );
+}
+
 async function callSetup(args: Record<string, unknown>) {
   const ctx = await createEnvloMcpContext({
     stateDriver: "memory",
@@ -31,14 +77,7 @@ describe("setup tool", () => {
     const originalFetch = globalThis.fetch;
     globalThis.fetch = (async (url: string, init?: RequestInit) => {
       calls.push({ url: String(url), init });
-      return new Response(
-        JSON.stringify({
-          apiKey: "envlo_test_secret",
-          organization: { slug: "agent" },
-          inbox: { address: "inbox@dev.agent.envlomail.com" },
-        }),
-        { status: 201 },
-      );
+      return provisionResponse(String(url), init);
     }) as typeof fetch;
 
     try {
@@ -47,11 +86,33 @@ describe("setup tool", () => {
       expect(body.apiKey).toBe("envlo_test_secret");
       expect(body.saveAs).toBe("ENVLO_API_KEY");
       expect(body.requiredAction).toBe(SAVE_API_KEY);
-      expect(calls[0]?.url).toBe("http://127.0.0.1:3000/v1/agent/setup");
+      expect(calls.map((call) => new URL(call.url).pathname)).toEqual([
+        "/v1/agent/organizations",
+        "/v1/agent/users",
+        "/v1/agent/members",
+        "/v1/agent/environments",
+        "/v1/agent/environments",
+        "/v1/agent/keys",
+        "/v1/inboxes",
+      ]);
       expect(calls[0]?.init?.method).toBe("POST");
-      const headers = calls[0]?.init?.headers as Record<string, string>;
-      expect(headers.Authorization).toBeUndefined();
-      expect(JSON.parse(String(calls[0]?.init?.body))).toEqual({ name: "First organization" });
+      const orgHeaders = calls[0]?.init?.headers as Record<string, string>;
+      expect(orgHeaders.Authorization).toBeUndefined();
+      expect(JSON.parse(String(calls[0]?.init?.body))).toEqual({});
+      expect(JSON.parse(String(calls[5]?.init?.body))).toEqual({
+        organizationId: "org1",
+        bootstrapToken: "boot",
+        environmentId: "env-dev",
+        name: "First organization",
+      });
+      const keyHeaders = calls[5]?.init?.headers as Record<string, string>;
+      expect(keyHeaders.Authorization).toBeUndefined();
+      expect(JSON.parse(String(calls[6]?.init?.body))).toEqual({
+        localPart: "inbox",
+        displayName: "First organization",
+      });
+      const inboxHeaders = calls[6]?.init?.headers as Record<string, string>;
+      expect(inboxHeaders.Authorization).toBe("Bearer envlo_test_secret");
     } finally {
       globalThis.fetch = originalFetch;
       if (previousUrl === undefined) delete process.env.ENVLO_API_URL;
@@ -68,14 +129,7 @@ describe("setup tool", () => {
     const originalFetch = globalThis.fetch;
     globalThis.fetch = (async (url: string, init?: RequestInit) => {
       calls.push({ url: String(url), init });
-      return new Response(
-        JSON.stringify({
-          apiKey: "envlo_test_secret",
-          organization: { name: "Acme", slug: "acme" },
-          inbox: { address: "inbox@dev.acme.envlomail.com" },
-        }),
-        { status: 201 },
-      );
+      return provisionResponse(String(url), init);
     }) as typeof fetch;
 
     try {
@@ -87,8 +141,14 @@ describe("setup tool", () => {
       expect(body.saveAs).toBe("ENVLO_API_KEY");
       expect(String(body.requiredAction)).toContain("cannot be recovered");
       expect(JSON.parse(String(calls[0]?.init?.body))).toEqual({
-        name: "Acme agent",
         organizationName: "Acme",
+      });
+      const keyCall = calls.find((call) => call.url.endsWith("/v1/agent/keys"));
+      expect(JSON.parse(String(keyCall?.init?.body))).toEqual({
+        organizationId: "org1",
+        bootstrapToken: "boot",
+        environmentId: "env-dev",
+        name: "Acme agent",
       });
     } finally {
       globalThis.fetch = originalFetch;
@@ -104,10 +164,19 @@ describe("setup tool", () => {
     const originalFetch = globalThis.fetch;
     globalThis.fetch = (async (url: string, init?: RequestInit) => {
       calls.push({ url: String(url), init });
+      const path = String(url);
+      if (path.endsWith("/v1/whoami")) {
+        return new Response(
+          JSON.stringify({
+            organizationId: "org1",
+            environment: { id: "env1", slug: "dev", name: "Development" },
+          }),
+          { status: 200 },
+        );
+      }
       return new Response(
         JSON.stringify({
-          organization: { slug: "agent" },
-          inbox: { address: "inbox@dev.agent.envlomail.com" },
+          inboxes: [{ id: "inb1", address: "inbox@dev.agent.envlomail.com" }],
         }),
         { status: 200 },
       );
@@ -119,8 +188,14 @@ describe("setup tool", () => {
       expect(body.apiKey).toBeUndefined();
       expect(body.saveAs).toBeUndefined();
       expect(body.requiredAction).toBeUndefined();
+      expect(body.alreadySetup).toBe(true);
+      expect(calls.map((call) => new URL(call.url).pathname)).toEqual([
+        "/v1/whoami",
+        "/v1/inboxes",
+      ]);
       const headers = calls[0]?.init?.headers as Record<string, string>;
       expect(headers.Authorization).toBe("Bearer envlo_test_secret");
+      expect(calls[0]?.init?.method).toBe("GET");
     } finally {
       globalThis.fetch = originalFetch;
       if (previousKey === undefined) delete process.env.ENVLO_API_KEY;
@@ -137,17 +212,7 @@ describe("setup tool", () => {
     const originalFetch = globalThis.fetch;
     globalThis.fetch = (async (url: string, init?: RequestInit) => {
       calls.push({ url: String(url), init });
-      if (String(url).endsWith("/v1/inboxes")) {
-        return new Response(JSON.stringify({ inboxes: [] }), { status: 200 });
-      }
-      return new Response(
-        JSON.stringify({
-          apiKey: "envlo_test_secret",
-          organization: { slug: "agent" },
-          inbox: { address: "inbox@dev.agent.envlomail.com" },
-        }),
-        { status: 201 },
-      );
+      return provisionResponse(String(url), init);
     }) as typeof fetch;
 
     try {

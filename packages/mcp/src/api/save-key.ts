@@ -1,0 +1,3 @@
+/** Shown with a new secret. The person saves it in MCP settings for the next launch. */
+export const SAVE_API_KEY =
+  "Save apiKey as ENVLO_API_KEY in the Envlo MCP settings so the next launch has it. This secret is shown only this once and cannot be recovered. This process already has the key, so later tools in this session can use it. Then call claim and have a person open the link within 7 days. canSend true means this key is allowed to send. Sending still fails until that person claims the organization. environment is the development environment this key is bound to. A production environment was also created. If it is still unclaimed after 7 days, the organization, both environments, the inbox, and the API key are deleted.";

@@ -57,6 +57,7 @@ describe("claim tool", () => {
         "You can rename it, invite other people, and manage inboxes.",
         "Sending stays off until you claim this organization. The API key the agent already has can send after that.",
         "After you claim it, deleting the organization keeps the data for 30 days. Before a verified person claims it, deletion removes it immediately.",
+        "If nobody claims it within 7 days of creation, the organization, inbox, and API key are deleted.",
       ]);
       expect(calls[0]?.url).toBe("http://127.0.0.1:3000/v1/agent/claim");
       const headers = calls[0]?.init?.headers as Record<string, string>;
