@@ -54,9 +54,10 @@ const CLAIM_ADVANTAGES = [
   "You can rename it, invite other people, and manage inboxes.",
   "Sending stays off until you claim this organization. The API key the agent already has can send after that.",
   "After you claim it, deleting the organization keeps the data for 30 days. Before a verified person claims it, deletion removes it immediately.",
+  "If nobody claims it within 7 days of creation, the organization, inbox, and API key are deleted.",
 ];
 
-/** Uses the key this process holds. The claim can happen now or weeks later. */
+/** Uses the key this process holds. A person needs to open the link within 7 days. */
 export function registerClaimTool(server: McpServer, session: ApiSession = {}): void {
   const env = session.env ?? process.env;
   server.registerTool(
@@ -64,7 +65,7 @@ export function registerClaimTool(server: McpServer, session: ApiSession = {}): 
     {
       title: "Claim organization",
       description:
-        "Create a link a person can open to claim this Envlo organization. Call it any time after setup. The link stays valid for 90 days, so they can claim straight away or weeks later. On that page they sign up or sign in with a name and password, or with Google or GitHub. Do not ask for or send their email. When the result includes tellTheUser, say those advantages to the person along with the link. Uses the API key this process already has from setup.",
+        "Create a link a person can open to claim this Envlo organization. Call it after setup and have a person open it within 7 days. If it is still unclaimed after 7 days, the organization, inbox, and API key are deleted. On that page they sign up or sign in with a name and password, or with Google or GitHub. Do not ask for or send their email. When the result includes tellTheUser, say those advantages to the person along with the link. Uses the API key this process already has from setup.",
       inputSchema: claimInputSchema,
       annotations: { readOnlyHint: false, destructiveHint: false },
     },

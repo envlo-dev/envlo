@@ -19,7 +19,7 @@ npx @envlo/mcp
 }
 ```
 
-Call `setup` first. It creates an organization, an API key, and an inbox, and this process keeps the key. Save `apiKey` as `ENVLO_API_KEY` in the MCP settings so the next launch has it.
+Call `setup` first. It creates an organization, a development environment, a production environment, an API key bound to development, and an inbox. The result's `environment` is development. `canSend: true` means the key is allowed to send; sending still fails until a verified person claims the organization. This process keeps the key. Save `apiKey` as `ENVLO_API_KEY` in the MCP settings so the next launch has it. That person needs to claim the organization within 7 days, or the organization, both environments, the inbox, and the API key are deleted.
 
 ## `--local`
 

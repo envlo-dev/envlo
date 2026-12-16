@@ -1,14 +1,19 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { toolError, toolJson } from "../result.js";
 import { setupInputSchema, type SetupArgs } from "../schemas.js";
+import { createAgentApiKey } from "./signup.js";
 import { readEnvloApiBaseUrl } from "./config.js";
+import { requestJson } from "./public-request.js";
+import { SAVE_API_KEY } from "./save-key.js";
 import { rememberSessionKey, sessionApiKey, type ApiSession } from "./session.js";
 
 type FetchImpl = (input: string, init?: RequestInit) => Promise<Response>;
 
+type InboxRecord = { id?: string; address?: string };
+
 /**
- * First call creates the organization, a full-permission key, and an inbox.
- * A call that sends the API key confirms that organization and creates nothing.
+ * First call creates the organization, a full-permission key, and an inbox, as separate API calls.
+ * A call that sends the API key reads that organization and creates nothing.
  */
 export async function setupEnvlo(options: {
   baseUrl: string;
@@ -18,46 +23,69 @@ export async function setupEnvlo(options: {
   fetchImpl?: FetchImpl;
 }): Promise<unknown> {
   const fetchImpl = options.fetchImpl ?? fetch;
-  const headers: Record<string, string> = {
-    Accept: "application/json",
-    "Content-Type": "application/json",
-  };
-  if (options.apiKey) headers.Authorization = `Bearer ${options.apiKey}`;
-
-  const body: { name?: string; organizationName?: string } = {};
-  if (options.name) body.name = options.name;
-  if (options.organizationName) body.organizationName = options.organizationName;
-
-  const res = await fetchImpl(`${options.baseUrl}/v1/agent/setup`, {
-    method: "POST",
-    headers,
-    body: JSON.stringify(body),
-  });
-  const text = await res.text();
-  let parsed: unknown = null;
-  if (text) {
-    try {
-      parsed = JSON.parse(text) as unknown;
-    } catch {
-      parsed = { error: text };
-    }
+  if (options.apiKey) {
+    const headers = {
+      Accept: "application/json",
+      Authorization: `Bearer ${options.apiKey}`,
+    };
+    const whoami = (await requestJson(fetchImpl, `${options.baseUrl}/v1/whoami`, {
+      method: "GET",
+      headers,
+    })) as { organizationId?: string; environment?: unknown };
+    const listed = (await requestJson(fetchImpl, `${options.baseUrl}/v1/inboxes`, {
+      method: "GET",
+      headers,
+    })) as { inboxes?: InboxRecord[] };
+    const inboxes = Array.isArray(listed.inboxes) ? listed.inboxes : [];
+    const inbox =
+      inboxes.find((item) => typeof item.address === "string" && item.address.startsWith("inbox@")) ??
+      inboxes[0] ??
+      null;
+    return {
+      alreadySetup: true,
+      organization: { id: whoami.organizationId ?? null },
+      environment: whoami.environment ?? null,
+      inbox: inbox?.id && inbox.address ? { id: inbox.id, address: inbox.address } : null,
+    };
   }
-  if (!res.ok) {
-    const message =
-      parsed &&
-      typeof parsed === "object" &&
-      "error" in parsed &&
-      typeof (parsed as { error: unknown }).error === "string"
-        ? (parsed as { error: string }).error
-        : `Envlo API ${res.status}`;
-    throw new Error(message);
+
+  const name = options.name?.trim() || "Agent";
+  const created = (await createAgentApiKey({
+    baseUrl: options.baseUrl,
+    name,
+    ...(options.organizationName !== undefined ? { organizationName: options.organizationName } : {}),
+    fetchImpl,
+  })) as Record<string, unknown>;
+  const apiKey = typeof created.apiKey === "string" ? created.apiKey : "";
+  if (!apiKey) {
+    throw new Error("Envlo did not return an API key");
   }
-  return parsed;
+
+  try {
+    const inbox = (await requestJson(fetchImpl, `${options.baseUrl}/v1/inboxes`, {
+      method: "POST",
+      headers: {
+        Accept: "application/json",
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${apiKey}`,
+      },
+      body: JSON.stringify({
+        localPart: "inbox",
+        displayName: name,
+      }),
+    })) as { inbox?: unknown };
+    return { ...created, inbox: inbox.inbox ?? null };
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    return {
+      ...created,
+      inbox: null,
+      inboxError: message,
+    };
+  }
 }
 
-/** Shown with a new secret. The person saves it in MCP settings for the next launch. */
-export const SAVE_API_KEY =
-  "Save apiKey as ENVLO_API_KEY in the Envlo MCP settings so the next launch has it. This secret is shown only this once and cannot be recovered. This process already has the key, so later tools in this session can use it. Then call claim and have a person open the link. Sending is refused until that person claims the organization.";
+export { SAVE_API_KEY } from "./save-key.js";
 
 /** Available before a key exists. The returned key is kept for later tools in this process. */
 export function registerSetupTool(server: McpServer, session: ApiSession = {}): void {
@@ -67,7 +95,7 @@ export function registerSetupTool(server: McpServer, session: ApiSession = {}): 
     {
       title: "Set up Envlo",
       description:
-        "Recommended first step for Envlo. It creates an organization, an API key, and an inbox together. Pass organizationName when you know the organization; otherwise it is Agent. The slug comes from that name and stays fixed. This process keeps the new key, so later tools in this session can use it. When the result includes requiredAction, tell the person to save apiKey as ENVLO_API_KEY in the Envlo MCP settings so the next launch has it, then call claim and have a person open the link before sending. The secret is shown only once and cannot be recovered. Call setup again with that key to confirm the organization. A repeat does not create another organization.",
+        "Recommended first step for Envlo. It calls the organization, user, member, environment, API key, and inbox APIs. It creates a development environment and a production environment, then binds the API key to development. The result's environment is that development environment. canSend true means the key is allowed to send. Sending still fails until a person claims the organization. Pass organizationName when you know the organization; otherwise it is Agent. The slug comes from that name and stays fixed. This process keeps the new key, so later tools in this session can use it. When the result includes requiredAction, tell the person to save apiKey as ENVLO_API_KEY in the Envlo MCP settings so the next launch has it, then call claim and have a person open the link within 7 days. If it is still unclaimed after 7 days, the organization, both environments, the inbox, and the API key are deleted. The secret is shown only once and cannot be recovered. Call setup again with that key to confirm the organization. A repeat does not create another organization.",
       inputSchema: setupInputSchema,
       annotations: { readOnlyHint: false, destructiveHint: false },
     },
