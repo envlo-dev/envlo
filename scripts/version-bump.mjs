@@ -289,7 +289,7 @@ export function run(config = APP) {
       ],
       { stdio: "inherit" },
     );
-    execFileSync("git", ["push", "origin", "HEAD:main"], { stdio: "inherit" });
+    openVersionPullRequest(message);
   } else {
     console.log(notes.join("\n") || "No version change.");
   }
@@ -299,6 +299,45 @@ export function run(config = APP) {
   setOutput("bumped", bumped ? "true" : "false");
   setOutput("packages", written.map((line) => line.split(" ")[0]).join(","));
   return { notes, outputs, bumped };
+}
+
+/**
+ * main rejects direct pushes, so the bump lands through a pull request.
+ * Publishing still happens in this workflow from the bumped files.
+ */
+function openVersionPullRequest(message) {
+  const sha = (process.env.GITHUB_SHA || git(["rev-parse", "HEAD"])).slice(0, 12);
+  const branch = `chore/bump-version-${sha}`;
+  execFileSync("git", ["checkout", "-b", branch], { stdio: "inherit" });
+  execFileSync("git", ["push", "-u", "origin", "HEAD"], { stdio: "inherit" });
+  const repo = process.env.GITHUB_REPOSITORY;
+  if (!process.env.GH_TOKEN || !repo) {
+    console.log(`Pushed ${branch}. Open a pull request into main.`);
+    return;
+  }
+  const body = [
+    message.trim(),
+    "",
+    "Merging this records the versions. This workflow publishes the packages from the same run.",
+  ].join("\n");
+  execFileSync(
+    "gh",
+    [
+      "pr",
+      "create",
+      "--repo",
+      repo,
+      "--base",
+      "main",
+      "--head",
+      branch,
+      "--title",
+      "chore: bump version",
+      "--body",
+      body,
+    ],
+    { stdio: "inherit" },
+  );
 }
 
 function isDirectRun() {

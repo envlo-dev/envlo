@@ -108,23 +108,30 @@ describe("sandbox gap coverage", () => {
 
   it("rate-limits burst provisions with 429", async () => {
     const env = makeEnv(new MemoryKv().asNamespace());
-    let lastStatus = 0;
-    for (let i = 0; i < 31; i++) {
-      const res = await handleHttpRequest(
-        new Request("https://sandbox.envlo.dev/v1/sandbox/inboxes", {
-          method: "POST",
-          headers: {
-            "content-type": "application/json",
-            "CF-Connecting-IP": "8.8.8.8",
-          },
-          body: "{}",
-        }),
-        env,
-        mockExecutionContext(),
-      );
-      lastStatus = res.status;
+    // A fixed clock keeps all 31 calls in one 60s window. A real clock can
+    // roll the window on the last call and return 201.
+    vi.spyOn(Date, "now").mockReturnValue(Date.parse("2026-11-21T12:00:30.000Z"));
+    try {
+      let lastStatus = 0;
+      for (let i = 0; i < 31; i++) {
+        const res = await handleHttpRequest(
+          new Request("https://sandbox.envlo.dev/v1/sandbox/inboxes", {
+            method: "POST",
+            headers: {
+              "content-type": "application/json",
+              "CF-Connecting-IP": "8.8.8.8",
+            },
+            body: "{}",
+          }),
+          env,
+          mockExecutionContext(),
+        );
+        lastStatus = res.status;
+      }
+      expect(lastStatus).toBe(429);
+    } finally {
+      vi.restoreAllMocks();
     }
-    expect(lastStatus).toBe(429);
   });
 
   it("rejects foreign inbox-scoped session tokens", async () => {
