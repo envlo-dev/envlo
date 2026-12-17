@@ -1,8 +1,6 @@
 # @envlo/mcp
 
-MCP server an agent runs to send and receive email.
-
-A normal start talks to the Envlo app at `https://api.envlo.dev`. The app stores the mail. This process does not run `@envlo/core` on that mail.
+MCP server an agent runs to set up on the Envlo app and use its inboxes and mail. The app stores the mail and runs `@envlo/core` when a message arrives.
 
 ```bash
 npx @envlo/mcp
@@ -23,17 +21,17 @@ Call `setup` first. It creates an organization, a development environment, a pro
 
 ## `--local`
 
-`--local` does not call the Envlo app. Mail stays on this machine, and `@envlo/core` runs here. `setup`, `claim`, and `create_api_key` are not available.
+`--local` is also possible. The process stays off the Envlo app, `@envlo/core` runs here, and mail is stored in SQLite at `~/.envlo/state.db`. You choose the full inbox address. Outbound mail is printed to the console unless `ENVLO_SENDER` is set. `setup`, `claim`, and `create_api_key` are part of the Envlo app flow above.
 
 ```bash
 npx @envlo/mcp --local
 ```
 
-You choose the full inbox address. SMTP listens on `127.0.0.1:1025`. `--smtp-port`, `--no-smtp`, and `--no-http` only apply with `--local`.
+SMTP listens on `127.0.0.1:1025`. A webhook listens on port 8787. `--smtp-port`, `--no-smtp`, and `--no-http` apply in this mode.
 
 ## Requirements
 
-Node.js 22.12 or newer. A normal start opens a local SQLite file for process state.
+Node.js 22.12 or newer.
 
 ## License
 
