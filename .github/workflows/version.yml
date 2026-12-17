@@ -7,6 +7,7 @@ on:
 permissions:
   contents: write
   issues: write
+  id-token: write
 
 concurrency:
   group: version-envlo
@@ -24,8 +25,45 @@ jobs:
         with:
           node-version: 22
       - name: Bump patch or minor versions
+        id: bump
         env:
           VERSION_BEFORE: ${{ github.event.before }}
           VERSION_AFTER: ${{ github.sha }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: node scripts/version-bump.mjs
+
+      # Trusted publishing. npmjs.com must allow this workflow to publish
+      # @envlo/core and @envlo/mcp. No npm token is stored in GitHub.
+      - name: Setup pnpm
+        if: steps.bump.outputs.bumped == 'true'
+        uses: pnpm/action-setup@v6
+
+      - name: Setup Node for publish
+        if: steps.bump.outputs.bumped == 'true'
+        uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          registry-url: https://registry.npmjs.org
+          cache: pnpm
+
+      - name: Install npm with trusted publishing
+        if: steps.bump.outputs.bumped == 'true'
+        run: npm install -g npm@11
+
+      - name: Install dependencies
+        if: steps.bump.outputs.bumped == 'true'
+        run: pnpm install --frozen-lockfile --ignore-scripts
+
+      - name: Build packages
+        if: steps.bump.outputs.bumped == 'true'
+        run: pnpm --filter @envlo/core --filter @envlo/mcp run build
+
+      - name: Publish bumped packages
+        if: steps.bump.outputs.bumped == 'true'
+        env:
+          NPM_CONFIG_PROVENANCE: "true"
+        run: |
+          IFS=',' read -ra packages <<< "${{ steps.bump.outputs.packages }}"
+          for pkg in "${packages[@]}"; do
+            pnpm --filter "$pkg" publish --access public --no-git-checks
+          done

@@ -296,6 +296,8 @@ export function run(config = APP) {
 
   const outputs = config.outputs(files, bumped);
   for (const [name, value] of Object.entries(outputs)) setOutput(name, value);
+  setOutput("bumped", bumped ? "true" : "false");
+  setOutput("packages", written.map((line) => line.split(" ")[0]).join(","));
   return { notes, outputs, bumped };
 }
 
