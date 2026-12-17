@@ -21,10 +21,15 @@ export type SqliteModule = {
   ) => SqliteDatabase;
 };
 
-/** Dynamically load `node:sqlite` when available (Node >= 22.5 / 22.12). */
+/**
+ * Dynamically load `node:sqlite` when available (Node >= 22.5 / 22.12).
+ * The specifier is built at runtime so the bundler cannot rewrite `node:sqlite`
+ * into a bare `sqlite` import, which Node does not resolve.
+ */
 export async function loadNodeSqlite(): Promise<SqliteModule> {
   try {
-    return (await import("node:sqlite")) as unknown as SqliteModule;
+    const specifier = ["node", "sqlite"].join(":");
+    return (await import(specifier)) as unknown as SqliteModule;
   } catch (error) {
     throw new Error(
       "SQLite state store requires Node.js built-in node:sqlite (Node >= 22.12). " +
