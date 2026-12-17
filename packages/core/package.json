@@ -1,6 +1,6 @@
 {
   "name": "@envlo/core",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "MIME firewall, DOM sanitizer, and email state engine for AI agents",
   "license": "Apache-2.0",
   "repository": {
