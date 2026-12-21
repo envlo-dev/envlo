@@ -195,7 +195,7 @@ describe("API-backed tools", () => {
     expect(unread.messages[0]?.id).toBe("msg_1");
     expect(unread.messages[0]?.read).toBe(false);
     expect(calls[0]?.url).toBe(
-      "http://localhost:3000/v1/messages?unread=true&inboxId=inb_1&limit=50",
+      "http://localhost:3000/v1/messages?read=false&inboxId=inb_1&limit=50",
     );
     expect(calls[0]?.init?.method).toBe("GET");
 
@@ -203,7 +203,7 @@ describe("API-backed tools", () => {
       name: "list_unread_messages",
       arguments: { order: "oldest" },
     });
-    expect(calls[1]?.url).toBe("http://localhost:3000/v1/messages?unread=true&order=oldest");
+    expect(calls[1]?.url).toBe("http://localhost:3000/v1/messages?read=false&order=oldest");
 
     const threads = await client.callTool({
       name: "list_unread_threads",
@@ -213,14 +213,14 @@ describe("API-backed tools", () => {
       .map((part) => part.text ?? "")
       .join("");
     expect(JSON.parse(threadsText).threads[0]?.id).toBe("thr_1");
-    expect(calls[2]?.url).toBe("http://localhost:3000/v1/threads?unread=true&inboxId=inb_1");
+    expect(calls[2]?.url).toBe("http://localhost:3000/v1/threads?read=false&inboxId=inb_1");
 
     await client.callTool({
       name: "list_unread_messages",
       arguments: { labels: ["billing", "replied"] },
     });
     expect(calls[3]?.url).toBe(
-      "http://localhost:3000/v1/messages?unread=true&labels=billing%2Creplied",
+      "http://localhost:3000/v1/messages?read=false&labels=billing%2Creplied",
     );
 
     const labeled = await client.callTool({

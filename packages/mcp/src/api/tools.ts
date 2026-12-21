@@ -458,7 +458,7 @@ export function registerApiTools(server: McpServer, api: EnvloApiClient): void {
 }
 
 function unreadQuery(args: ListUnreadMessagesArgs | ListUnreadThreadsArgs): URLSearchParams {
-  const params = new URLSearchParams({ unread: "true" });
+  const params = new URLSearchParams({ read: "false" });
   if (args.inboxId) params.set("inboxId", args.inboxId);
   if (args.limit !== undefined) params.set("limit", String(args.limit));
   if (args.offset !== undefined) params.set("offset", String(args.offset));

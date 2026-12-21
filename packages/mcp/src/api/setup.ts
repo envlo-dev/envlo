@@ -28,7 +28,7 @@ export async function setupEnvlo(options: {
       Accept: "application/json",
       Authorization: `Bearer ${options.apiKey}`,
     };
-    const whoami = (await requestJson(fetchImpl, `${options.baseUrl}/v1/whoami`, {
+    const keyInfo = (await requestJson(fetchImpl, `${options.baseUrl}/v1/key`, {
       method: "GET",
       headers,
     })) as { organizationId?: string; environment?: unknown };
@@ -43,8 +43,8 @@ export async function setupEnvlo(options: {
       null;
     return {
       alreadySetup: true,
-      organization: { id: whoami.organizationId ?? null },
-      environment: whoami.environment ?? null,
+      organization: { id: keyInfo.organizationId ?? null },
+      environment: keyInfo.environment ?? null,
       inbox: inbox?.id && inbox.address ? { id: inbox.id, address: inbox.address } : null,
     };
   }

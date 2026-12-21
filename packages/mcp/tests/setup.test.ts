@@ -165,7 +165,7 @@ describe("setup tool", () => {
     globalThis.fetch = (async (url: string, init?: RequestInit) => {
       calls.push({ url: String(url), init });
       const path = String(url);
-      if (path.endsWith("/v1/whoami")) {
+      if (path.endsWith("/v1/key")) {
         return new Response(
           JSON.stringify({
             organizationId: "org1",
@@ -190,7 +190,7 @@ describe("setup tool", () => {
       expect(body.requiredAction).toBeUndefined();
       expect(body.alreadySetup).toBe(true);
       expect(calls.map((call) => new URL(call.url).pathname)).toEqual([
-        "/v1/whoami",
+        "/v1/key",
         "/v1/inboxes",
       ]);
       const headers = calls[0]?.init?.headers as Record<string, string>;
