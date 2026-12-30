@@ -12,47 +12,14 @@ const attachmentRefSchema = z
   })
   .strict();
 
-export const setupInputSchema = {
-  organizationName: z
-    .string()
-    .min(1)
-    .max(80)
-    .optional()
-    .describe(
-      "Optional organization name. The slug is assigned from this name and stays fixed. Defaults to Agent.",
-    ),
-  name: z
-    .string()
-    .min(1)
-    .max(80)
-    .optional()
-    .describe("Optional label for the first API key. Defaults to Agent."),
-  apiKey: z
-    .string()
-    .min(1)
-    .optional()
-    .describe(
-      "API key from an earlier setup call. When set, setup confirms the existing organization and does not create another.",
-    ),
-};
-
 export const claimInputSchema = {
   apiKey: z
     .string()
     .min(1)
     .optional()
     .describe(
-      "API key from setup. When omitted, the key this process already holds is used. The claim link is for that key's organization.",
+      "API key for this organization. When omitted, the key this process already holds is used.",
     ),
-};
-
-export const createApiKeyInputSchema = {
-  name: z
-    .string()
-    .min(1)
-    .max(80)
-    .optional()
-    .describe("Optional label for the key. Defaults to Agent."),
 };
 
 export const createInboxInputSchema = {
@@ -244,9 +211,7 @@ export const forwardThreadInputSchema = {
 };
 
 /** Runtime zod objects for handlers (MCP registerTool also accepts shapes). */
-export const setupArgs = z.object(setupInputSchema);
 export const claimArgs = z.object(claimInputSchema);
-export const createApiKeyArgs = z.object(createApiKeyInputSchema);
 export const createInboxArgs = z.object(createInboxInputSchema);
 export const listInboxesArgs = z.object(listInboxesInputSchema);
 export const listMessagesArgs = z.object(listMessagesInputSchema);
@@ -263,9 +228,7 @@ export const replyToThreadArgs = z.object(replyToThreadInputSchema);
 export const sendEmailArgs = z.object(sendEmailInputSchema);
 export const forwardThreadArgs = z.object(forwardThreadInputSchema);
 
-export type SetupArgs = z.infer<typeof setupArgs>;
 export type ClaimArgs = z.infer<typeof claimArgs>;
-export type CreateApiKeyArgs = z.infer<typeof createApiKeyArgs>;
 export type CreateInboxArgs = z.infer<typeof createInboxArgs>;
 export type ListMessagesArgs = z.infer<typeof listMessagesArgs>;
 export type ListUnreadMessagesArgs = z.infer<typeof listUnreadMessagesArgs>;

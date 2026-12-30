@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
-import { CALL_SETUP_FIRST, EnvloApiClient, createEnvloMcpContext, createEnvloMcpServer } from "../src/index.js";
+import { MISSING_API_KEY, EnvloApiClient, createEnvloMcpContext, createEnvloMcpServer } from "../src/index.js";
 
 async function callClaim(args: Record<string, unknown>, envKey?: string) {
   const previousKey = process.env.ENVLO_API_KEY;
@@ -28,7 +28,7 @@ describe("claim tool", () => {
   it("asks for the API key when none is available", async () => {
     const { isError, body } = await callClaim({});
     expect(isError).toBe(true);
-    expect(body.error).toBe(CALL_SETUP_FIRST);
+    expect(body.error).toBe(MISSING_API_KEY);
   });
 
   it("sends the API key and returns the claim link", async () => {

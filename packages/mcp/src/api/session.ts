@@ -1,6 +1,6 @@
 type FetchImpl = (input: string, init?: RequestInit) => Promise<Response>;
 
-/** How setup, claim, and create_api_key share one key for this process. */
+/** How claim reads the key this process already holds. */
 export type ApiSession = {
   env?: NodeJS.ProcessEnv;
   fetchImpl?: FetchImpl;

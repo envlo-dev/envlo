@@ -16,9 +16,9 @@ describe("@envlo/mcp meta", () => {
     expect(listCoreTools()).toHaveLength(8);
     expect(CORE_TOOL_NAMES).not.toContain("setup");
     expect(listAppTools()).toEqual(APP_TOOL_NAMES);
-    expect(APP_TOOL_NAMES).toContain("setup");
+    expect(APP_TOOL_NAMES).not.toContain("setup");
     expect(APP_TOOL_NAMES).toContain("claim");
-    expect(APP_TOOL_NAMES).toContain("create_api_key");
+    expect(APP_TOOL_NAMES).not.toContain("create_api_key");
     expect(APP_TOOL_NAMES).toContain("get_send_quota");
     expect(APP_TOOL_NAMES).toContain("list_unread_messages");
     expect(APP_TOOL_NAMES).toContain("list_unread_threads");

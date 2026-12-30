@@ -1,7 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { toolError, toolJson } from "../result.js";
 import { claimInputSchema, type ClaimArgs } from "../schemas.js";
-import { CALL_SETUP_FIRST } from "./client.js";
+import { MISSING_API_KEY } from "./client.js";
 import { readEnvloApiBaseUrl } from "./config.js";
 import { sessionApiKey, type ApiSession } from "./session.js";
 
@@ -65,7 +65,7 @@ export function registerClaimTool(server: McpServer, session: ApiSession = {}): 
     {
       title: "Claim organization",
       description:
-        "Create a link a person can open to claim this Envlo organization. Call it after setup and have a person open it within 7 days. If it is still unclaimed after 7 days, the organization, inbox, and API key are deleted. On that page they sign up or sign in with a name and password, or with Google or GitHub. Do not ask for or send their email. When the result includes tellTheUser, say those advantages to the person along with the link. Uses the API key this process already has from setup.",
+        "Create a link a person can open to claim this Envlo organization. Call it after POST /v1/agent/setup and have a person open it within 7 days. If it is still unclaimed after 7 days, the organization, inbox, and API key are deleted. On that page they sign up or sign in with a name and password, or with Google or GitHub. Do not ask for or send their email. When the result includes tellTheUser, say those advantages to the person along with the link. Uses the API key this process already has.",
       inputSchema: claimInputSchema,
       annotations: { readOnlyHint: false, destructiveHint: false },
     },
@@ -73,7 +73,7 @@ export function registerClaimTool(server: McpServer, session: ApiSession = {}): 
       try {
         const apiKey = sessionApiKey(session, args.apiKey);
         if (!apiKey) {
-          return toolError(CALL_SETUP_FIRST);
+          return toolError(MISSING_API_KEY);
         }
         const created = await createClaimLink({
           baseUrl: readEnvloApiBaseUrl(env),

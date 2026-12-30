@@ -1,6 +1,16 @@
 # @envlo/mcp
 
-MCP server an agent runs to set up on the Envlo app and use its inboxes and mail. The app stores the mail and runs `@envlo/core` when a message arrives.
+MCP server an agent runs to use Envlo app inboxes and mail. The app stores the mail and runs `@envlo/core` when a message arrives.
+
+Create an API key first:
+
+```bash
+curl -sS -X POST https://api.envlo.dev/v1/agent/setup \
+  -H "Content-Type: application/json" \
+  -d '{}'
+```
+
+Save `apiKey` from that response as `ENVLO_API_KEY`. Then start the MCP server:
 
 ```bash
 npx @envlo/mcp
@@ -11,17 +21,22 @@ npx @envlo/mcp
   "mcpServers": {
     "envlo": {
       "command": "npx",
-      "args": ["@envlo/mcp"]
+      "args": ["@envlo/mcp"],
+      "env": {
+        "ENVLO_API_KEY": "envlo_test_..."
+      }
     }
   }
 }
 ```
 
-Call `setup` first. It creates an organization, a development environment, a production environment, an API key bound to development, and an inbox. The result's `environment` is development. `canSend: true` means the key is allowed to send; sending still fails until a verified person claims the organization. This process keeps the key. Save `apiKey` as `ENVLO_API_KEY` in the MCP settings so the next launch has it. That person needs to claim the organization within 7 days, or the organization, both environments, the inbox, and the API key are deleted.
+Hosted MCP is `https://mcp.envlo.dev/mcp`. Send the same `Authorization: Bearer <ENVLO_API_KEY>` header as the machine API.
+
+`canSend` is true only when this organization can send. It stays false until a person claims the organization and verifies their email. Call `claim` and have that person open the link within 7 days, or the organization, both environments, the inbox, and the API key are deleted.
 
 ## `--local`
 
-`--local` is also possible. The process stays off the Envlo app, `@envlo/core` runs here, and mail is stored in SQLite at `~/.envlo/state.db`. You choose the full inbox address. Outbound mail is printed to the console unless `ENVLO_SENDER` is set. `setup`, `claim`, and `create_api_key` are part of the Envlo app flow above.
+`--local` is also possible. The process stays off the Envlo app, `@envlo/core` runs here, and mail is stored in SQLite at `~/.envlo/state.db`. You choose the full inbox address. Outbound mail is printed to the console unless `ENVLO_SENDER` is set. `claim` is part of the Envlo app flow above.
 
 ```bash
 npx @envlo/mcp --local
