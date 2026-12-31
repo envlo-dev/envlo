@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   decideLevel,
   exportNames,
+  isManualBump,
   nextVersion,
   replaceConstant,
   replaceVersion,
@@ -82,4 +83,12 @@ test("a breaking commit is a major bump", () => {
 
 test("files outside the package do not bump it", () => {
   assert.equal(decideLevel({ filesChanged: false, messages: "feat: docs" }), null);
+});
+
+test("detects a manual version bump so it publishes without double-bumping", () => {
+  assert.equal(isManualBump("1.0.1", "2.0.0"), true);
+  assert.equal(isManualBump("1.0.1", "1.1.0"), true);
+  assert.equal(isManualBump("1.0.1", "1.0.1"), false);
+  assert.equal(isManualBump("2.0.0", "1.0.1"), false);
+  assert.equal(isManualBump(null, "2.0.0"), false);
 });
