@@ -1,33 +1,43 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { APP_FILES_NOT_SENT, attachmentReport, toolError, toolJson } from "../result.js";
 import {
+  apiReplyToThreadInputSchema,
+  apiSendEmailInputSchema,
   createInboxInputSchema,
   createWebhookInputSchema,
+  deleteInboxInputSchema,
+  deleteThreadInputSchema,
   deleteWebhookInputSchema,
   forwardThreadInputSchema,
+  getInboxInputSchema,
   getSendQuotaInputSchema,
+  listApiMessagesInputSchema,
   listInboxesInputSchema,
-  listMessagesInputSchema,
+  listThreadsInputSchema,
   listUnreadMessagesInputSchema,
   listUnreadThreadsInputSchema,
   listWebhooksInputSchema,
   labelMessageInputSchema,
   markMessageReadInputSchema,
   readThreadInputSchema,
-  replyToThreadInputSchema,
-  sendEmailInputSchema,
+  updateInboxInputSchema,
+  type ApiReplyToThreadArgs,
+  type ApiSendEmailArgs,
   type CreateInboxArgs,
   type CreateWebhookArgs,
+  type DeleteInboxArgs,
+  type DeleteThreadArgs,
   type DeleteWebhookArgs,
   type ForwardThreadArgs,
-  type ListMessagesArgs,
+  type GetInboxArgs,
+  type ListApiMessagesArgs,
+  type ListThreadsArgs,
   type ListUnreadMessagesArgs,
   type ListUnreadThreadsArgs,
   type LabelMessageArgs,
   type MarkMessageReadArgs,
   type ReadThreadArgs,
-  type ReplyToThreadArgs,
-  type SendEmailArgs,
+  type UpdateInboxArgs,
 } from "../schemas.js";
 import { EnvloApiClient } from "./client.js";
 
@@ -80,6 +90,7 @@ export function registerApiTools(server: McpServer, api: EnvloApiClient): void {
         const created = await api.request<{ inbox: unknown }>("POST", "/v1/inboxes", {
           localPart,
           ...(args.displayName !== undefined ? { displayName: args.displayName } : {}),
+          ...(args.replyTo !== undefined ? { replyTo: args.replyTo } : {}),
           ...(args.metadata !== undefined ? { metadata: args.metadata } : {}),
         });
         return toolJson(created);
@@ -108,24 +119,120 @@ export function registerApiTools(server: McpServer, api: EnvloApiClient): void {
   );
 
   server.registerTool(
+    "get_inbox",
+    {
+      title: "Get inbox",
+      description: "Fetch one inbox by id.",
+      inputSchema: getInboxInputSchema,
+      annotations: { readOnlyHint: true },
+    },
+    async (args: GetInboxArgs) => {
+      try {
+        const result = await api.request(
+          "GET",
+          `/v1/inboxes/${encodeURIComponent(args.inboxId)}`,
+        );
+        return toolJson(result);
+      } catch (err) {
+        return toolError(err instanceof Error ? err.message : String(err));
+      }
+    },
+  );
+
+  server.registerTool(
+    "update_inbox",
+    {
+      title: "Update inbox",
+      description:
+        "Update an inbox's displayName, replyTo, status (active or paused), or metadata.",
+      inputSchema: updateInboxInputSchema,
+      annotations: { readOnlyHint: false, destructiveHint: false },
+    },
+    async (args: UpdateInboxArgs) => {
+      try {
+        const body: Record<string, unknown> = {};
+        if (args.displayName !== undefined) body.displayName = args.displayName;
+        if (args.replyTo !== undefined) body.replyTo = args.replyTo;
+        if (args.status !== undefined) body.status = args.status;
+        if (args.metadata !== undefined) body.metadata = args.metadata;
+        if (Object.keys(body).length === 0) {
+          return toolError("Pass at least one of displayName, replyTo, status, or metadata.");
+        }
+        const updated = await api.request(
+          "PATCH",
+          `/v1/inboxes/${encodeURIComponent(args.inboxId)}`,
+          body,
+        );
+        return toolJson(updated);
+      } catch (err) {
+        return toolError(err instanceof Error ? err.message : String(err));
+      }
+    },
+  );
+
+  server.registerTool(
+    "delete_inbox",
+    {
+      title: "Delete inbox",
+      description: "Permanently delete an inbox and its threads.",
+      inputSchema: deleteInboxInputSchema,
+      annotations: { readOnlyHint: false, destructiveHint: true },
+    },
+    async (args: DeleteInboxArgs) => {
+      try {
+        const deleted = await api.request(
+          "DELETE",
+          `/v1/inboxes/${encodeURIComponent(args.inboxId)}`,
+        );
+        return toolJson(deleted);
+      } catch (err) {
+        return toolError(err instanceof Error ? err.message : String(err));
+      }
+    },
+  );
+
+  server.registerTool(
+    "list_threads",
+    {
+      title: "List threads",
+      description:
+        "List or search threads in this environment. Pass q to search subject, participants, or snippet. Filter by inboxId, read (true/false), labels, order, limit, and offset.",
+      inputSchema: listThreadsInputSchema,
+      annotations: { readOnlyHint: true },
+    },
+    async (args: ListThreadsArgs) => {
+      try {
+        const listed = await api.request("GET", threadsPath(args));
+        return toolJson(listed);
+      } catch (err) {
+        return toolError(err instanceof Error ? err.message : String(err));
+      }
+    },
+  );
+
+  server.registerTool(
     "list_messages",
     {
       title: "List messages",
       description:
-        "List messages in a thread from the Envlo API, oldest first. Each message includes read and readAt. Listing a thread does not mark mail read. Use list_unread_messages for new mail.",
-      inputSchema: listMessagesInputSchema,
+        "List messages in one thread (oldest first) when threadId is set, or list messages across inboxes filtered by inboxId, read, labels, order, limit, and offset. Does not mark mail read.",
+      inputSchema: listApiMessagesInputSchema,
       annotations: { readOnlyHint: true },
     },
-    async (args: ListMessagesArgs) => {
+    async (args: ListApiMessagesArgs) => {
       try {
-        const detail = await api.request<{ thread: ApiThreadDetail }>(
-          "GET",
-          `/v1/threads/${encodeURIComponent(args.threadId)}`,
-        );
-        return toolJson({
-          threadId: args.threadId,
-          messages: detail.thread.messages,
-        });
+        if (args.threadId) {
+          const detail = await api.request<{ thread: ApiThreadDetail }>(
+            "GET",
+            `/v1/threads/${encodeURIComponent(args.threadId)}`,
+          );
+          return toolJson({
+            threadId: args.threadId,
+            messages: detail.thread.messages,
+          });
+        }
+        const listed = await api.request("GET", messagesPath(args));
+        return toolJson(listed);
       } catch (err) {
         return toolError(err instanceof Error ? err.message : String(err));
       }
@@ -245,6 +352,27 @@ export function registerApiTools(server: McpServer, api: EnvloApiClient): void {
   );
 
   server.registerTool(
+    "delete_thread",
+    {
+      title: "Delete thread",
+      description: "Permanently delete a thread and all of its messages.",
+      inputSchema: deleteThreadInputSchema,
+      annotations: { readOnlyHint: false, destructiveHint: true },
+    },
+    async (args: DeleteThreadArgs) => {
+      try {
+        const deleted = await api.request(
+          "DELETE",
+          `/v1/threads/${encodeURIComponent(args.threadId)}`,
+        );
+        return toolJson(deleted);
+      } catch (err) {
+        return toolError(err instanceof Error ? err.message : String(err));
+      }
+    },
+  );
+
+  server.registerTool(
     "create_webhook",
     {
       title: "Create webhook",
@@ -311,18 +439,25 @@ export function registerApiTools(server: McpServer, api: EnvloApiClient): void {
       title: "Reply to thread",
       description:
         "Reply on a thread through the Envlo API. Call get_send_quota first to see how many sends are left. If that says to call claim, have a person open the claim link before sending.",
-      inputSchema: replyToThreadInputSchema,
+      inputSchema: apiReplyToThreadInputSchema,
       annotations: { readOnlyHint: false, destructiveHint: true },
     },
-    async (args: ReplyToThreadArgs) => {
+    async (args: ApiReplyToThreadArgs) => {
       try {
+        if (!args.markdown?.trim() && !args.html?.trim()) {
+          return toolError("Provide markdown or html.");
+        }
         const result = await api.request(
           "POST",
           `/v1/threads/${encodeURIComponent(args.threadId)}/messages`,
           {
-            text: args.markdown,
+            ...(args.markdown !== undefined ? { text: args.markdown } : {}),
+            ...(args.html !== undefined ? { html: args.html } : {}),
             ...(args.to !== undefined ? { to: args.to } : {}),
+            ...(args.cc !== undefined ? { cc: args.cc } : {}),
             ...(args.subject !== undefined ? { subject: args.subject } : {}),
+            ...(args.fromName !== undefined ? { fromName: args.fromName } : {}),
+            ...(args.headers !== undefined ? { headers: args.headers } : {}),
             ...(args.labels !== undefined ? { labels: args.labels } : {}),
           },
         );
@@ -361,21 +496,29 @@ export function registerApiTools(server: McpServer, api: EnvloApiClient): void {
       title: "Send email",
       description:
         "Send mail through the Envlo API. Pass inboxId to start a new email. Pass threadId to reply, and omit inboxId. Call get_send_quota first. If that says to call claim, have a person open the claim link before sending.",
-      inputSchema: sendEmailInputSchema,
+      inputSchema: apiSendEmailInputSchema,
       annotations: { readOnlyHint: false, destructiveHint: true },
     },
-    async (args: SendEmailArgs) => {
+    async (args: ApiSendEmailArgs) => {
       try {
+        if (!args.markdown?.trim() && !args.html?.trim()) {
+          return toolError("Provide markdown or html.");
+        }
+        const shared = {
+          ...(args.markdown !== undefined ? { text: args.markdown } : {}),
+          ...(args.html !== undefined ? { html: args.html } : {}),
+          to: args.to,
+          ...(args.cc !== undefined ? { cc: args.cc } : {}),
+          subject: args.subject,
+          ...(args.fromName !== undefined ? { fromName: args.fromName } : {}),
+          ...(args.headers !== undefined ? { headers: args.headers } : {}),
+          ...(args.labels !== undefined ? { labels: args.labels } : {}),
+        };
         if (args.threadId) {
           const result = await api.request(
             "POST",
             `/v1/threads/${encodeURIComponent(args.threadId)}/messages`,
-            {
-              text: args.markdown,
-              to: args.to,
-              subject: args.subject,
-              ...(args.labels !== undefined ? { labels: args.labels } : {}),
-            },
+            shared,
           );
           return toolJson({
             ...((result as object) ?? {}),
@@ -388,12 +531,7 @@ export function registerApiTools(server: McpServer, api: EnvloApiClient): void {
         const result = await api.request(
           "POST",
           `/v1/inboxes/${encodeURIComponent(args.inboxId)}/threads`,
-          {
-            to: args.to,
-            subject: args.subject,
-            text: args.markdown,
-            ...(args.labels !== undefined ? { labels: args.labels } : {}),
-          },
+          shared,
         );
         return toolJson({
           ...((result as object) ?? {}),
@@ -440,8 +578,11 @@ export function registerApiTools(server: McpServer, api: EnvloApiClient): void {
           `/v1/inboxes/${encodeURIComponent(thread.inboxId)}/threads`,
           {
             to: args.to,
+            ...(args.cc !== undefined ? { cc: args.cc } : {}),
             subject,
             text: text || `Forwarded thread ${args.threadId}`,
+            ...(args.fromName !== undefined ? { fromName: args.fromName } : {}),
+            ...(args.headers !== undefined ? { headers: args.headers } : {}),
             ...(args.labels !== undefined ? { labels: args.labels } : {}),
           },
         );
@@ -457,14 +598,38 @@ export function registerApiTools(server: McpServer, api: EnvloApiClient): void {
   );
 }
 
-function unreadQuery(args: ListUnreadMessagesArgs | ListUnreadThreadsArgs): URLSearchParams {
-  const params = new URLSearchParams({ unread: "true" });
+function listFilterQuery(args: {
+  inboxId?: string;
+  q?: string;
+  read?: boolean;
+  limit?: number;
+  offset?: number;
+  order?: "newest" | "oldest";
+  labels?: string[];
+}): URLSearchParams {
+  const params = new URLSearchParams();
+  if (args.read !== undefined) params.set("read", String(args.read));
   if (args.inboxId) params.set("inboxId", args.inboxId);
+  if (args.q) params.set("q", args.q);
   if (args.limit !== undefined) params.set("limit", String(args.limit));
   if (args.offset !== undefined) params.set("offset", String(args.offset));
   if (args.order) params.set("order", args.order);
   if (args.labels?.length) params.set("labels", args.labels.join(","));
   return params;
+}
+
+function unreadQuery(args: ListUnreadMessagesArgs | ListUnreadThreadsArgs): URLSearchParams {
+  return listFilterQuery({ ...args, read: false });
+}
+
+function messagesPath(args: ListApiMessagesArgs): string {
+  const qs = listFilterQuery(args).toString();
+  return qs ? `/v1/messages?${qs}` : "/v1/messages";
+}
+
+function threadsPath(args: ListThreadsArgs): string {
+  const qs = listFilterQuery(args).toString();
+  return qs ? `/v1/threads?${qs}` : "/v1/threads";
 }
 
 function unreadMessagesPath(args: ListUnreadMessagesArgs): string {
