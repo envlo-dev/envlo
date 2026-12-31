@@ -4,7 +4,7 @@
 [[IgnoredVulns]]
 id = "GHSA-fc5q-39xc-vjpf"
 # No npm release yet; micromatch/picomatch#194 is still open (affects <=4.0.7).
-effectiveUntil = 2026-12-31
+effectiveUntil = 2027-03-31
 reason = """
 picomatch ReDoS (CVE-2026-112366) has no fixed version published.
 It is pulled only via the eslint/typescript-eslint → tinyglobby → fdir

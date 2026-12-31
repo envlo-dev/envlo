@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import {
-  CALL_SETUP_FIRST,
+  MISSING_API_KEY,
   DEFAULT_ENVLO_API_URL,
   EnvloApiClient,
   createEnvloMcpContext,
@@ -36,7 +36,7 @@ describe("Envlo API config", () => {
 });
 
 describe("Envlo API client", () => {
-  it("waits for setup before calling the API", async () => {
+  it("requires an API key before calling the API", async () => {
     const calls: Array<{ url: string }> = [];
     const fetchImpl = async (url: string) => {
       calls.push({ url });
@@ -47,7 +47,7 @@ describe("Envlo API client", () => {
       fetchImpl,
     );
 
-    await expect(client.request("GET", "/v1/inboxes")).rejects.toThrow(CALL_SETUP_FIRST);
+    await expect(client.request("GET", "/v1/inboxes")).rejects.toThrow(MISSING_API_KEY);
     expect(calls).toHaveLength(0);
 
     client.setApiKey(" envlo_test_secret ");
@@ -115,9 +115,9 @@ describe("API-backed tools", () => {
 
     const listed = await client.listTools();
     const names = listed.tools.map((tool) => tool.name);
-    expect(names).toContain("setup");
+    expect(names).not.toContain("setup");
     expect(names).toContain("claim");
-    expect(names).toContain("create_api_key");
+    expect(names).not.toContain("create_api_key");
     expect(names).toContain("get_send_quota");
     expect(names).toContain("list_unread_messages");
     expect(names).toContain("list_unread_threads");
@@ -195,7 +195,7 @@ describe("API-backed tools", () => {
     expect(unread.messages[0]?.id).toBe("msg_1");
     expect(unread.messages[0]?.read).toBe(false);
     expect(calls[0]?.url).toBe(
-      "http://localhost:3000/v1/messages?unread=true&inboxId=inb_1&limit=50",
+      "http://localhost:3000/v1/messages?read=false&inboxId=inb_1&limit=50",
     );
     expect(calls[0]?.init?.method).toBe("GET");
 
@@ -203,7 +203,7 @@ describe("API-backed tools", () => {
       name: "list_unread_messages",
       arguments: { order: "oldest" },
     });
-    expect(calls[1]?.url).toBe("http://localhost:3000/v1/messages?unread=true&order=oldest");
+    expect(calls[1]?.url).toBe("http://localhost:3000/v1/messages?read=false&order=oldest");
 
     const threads = await client.callTool({
       name: "list_unread_threads",
@@ -213,14 +213,14 @@ describe("API-backed tools", () => {
       .map((part) => part.text ?? "")
       .join("");
     expect(JSON.parse(threadsText).threads[0]?.id).toBe("thr_1");
-    expect(calls[2]?.url).toBe("http://localhost:3000/v1/threads?unread=true&inboxId=inb_1");
+    expect(calls[2]?.url).toBe("http://localhost:3000/v1/threads?read=false&inboxId=inb_1");
 
     await client.callTool({
       name: "list_unread_messages",
       arguments: { labels: ["billing", "replied"] },
     });
     expect(calls[3]?.url).toBe(
-      "http://localhost:3000/v1/messages?unread=true&labels=billing%2Creplied",
+      "http://localhost:3000/v1/messages?read=false&labels=billing%2Creplied",
     );
 
     const labeled = await client.callTool({
@@ -293,105 +293,6 @@ describe("API-backed tools", () => {
     expect(calls[0]?.init?.method).toBe("GET");
   });
 
-  it("creates an API key before ENVLO_API_KEY is set", async () => {
-    const previousUrl = process.env.ENVLO_API_URL;
-    process.env.ENVLO_API_URL = "http://localhost:3000";
-    const calls: Array<{ url: string; init?: RequestInit }> = [];
-    const originalFetch = globalThis.fetch;
-    globalThis.fetch = (async (url: string, init?: RequestInit) => {
-      calls.push({ url: String(url), init });
-      const path = String(url);
-      const body = init?.body ? (JSON.parse(String(init.body)) as { slug?: string }) : {};
-      if (path.endsWith("/v1/agent/organizations")) {
-        return new Response(
-          JSON.stringify({
-            organization: { id: "org1", slug: "agent" },
-            bootstrapToken: "boot",
-            purgeAt: "2026-12-23T00:00:00.000Z",
-          }),
-          { status: 201 },
-        );
-      }
-      if (path.endsWith("/v1/agent/users")) {
-        return new Response(
-          JSON.stringify({ user: { id: "user1", purgeAt: "2026-12-23T00:00:00.000Z" } }),
-          { status: 201 },
-        );
-      }
-      if (path.endsWith("/v1/agent/members")) {
-        return new Response(JSON.stringify({ member: { id: "member1" } }), { status: 201 });
-      }
-      if (path.endsWith("/v1/agent/environments")) {
-        const slug = body.slug === "prod" ? "prod" : "dev";
-        return new Response(
-          JSON.stringify({ environment: { id: slug === "prod" ? "env-prod" : "env-dev", slug } }),
-          { status: 201 },
-        );
-      }
-      return new Response(
-        JSON.stringify({
-          apiKey: "envlo_test_secret",
-          canSend: true,
-          organization: { slug: "agent" },
-        }),
-        { status: 201 },
-      );
-    }) as typeof fetch;
-
-    try {
-      const ctx = await createEnvloMcpContext({
-        stateDriver: "memory",
-        bootstrapSenderFromEnv: false,
-        api: new EnvloApiClient({ baseUrl: "http://localhost:3000", apiKey: "" }),
-      });
-      const server = createEnvloMcpServer({ context: ctx });
-      const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
-      const client = new Client({ name: "test", version: "0.0.0" });
-      await server.connect(serverTransport);
-      await client.connect(clientTransport);
-
-      const result = await client.callTool({
-        name: "create_api_key",
-        arguments: { name: "Colleague" },
-      });
-      const text = (result.content as Array<{ text?: string }>).map((part) => part.text ?? "").join("");
-      const parsed = JSON.parse(text) as {
-        apiKey: string;
-        saveAs: string;
-        canSend: boolean;
-        requiredAction: string;
-      };
-
-      expect(parsed.apiKey).toBe("envlo_test_secret");
-      expect(parsed.canSend).toBe(true);
-      expect(parsed.saveAs).toBe("ENVLO_API_KEY");
-      expect(parsed.requiredAction).toContain("call claim");
-      expect(calls.map((call) => new URL(call.url).pathname)).toEqual([
-        "/v1/agent/organizations",
-        "/v1/agent/users",
-        "/v1/agent/members",
-        "/v1/agent/environments",
-        "/v1/agent/environments",
-        "/v1/agent/keys",
-      ]);
-      const keyCall = calls.find((call) => call.url.endsWith("/v1/agent/keys"));
-      expect(keyCall?.init?.method).toBe("POST");
-      const headers = keyCall?.init?.headers as Record<string, string>;
-      expect(headers.Authorization).toBeUndefined();
-      expect(JSON.parse(String(calls[0]?.init?.body))).toEqual({});
-      expect(JSON.parse(String(keyCall?.init?.body))).toEqual({
-        organizationId: "org1",
-        bootstrapToken: "boot",
-        environmentId: "env-dev",
-        name: "Colleague",
-      });
-    } finally {
-      globalThis.fetch = originalFetch;
-      if (previousUrl === undefined) delete process.env.ENVLO_API_URL;
-      else process.env.ENVLO_API_URL = previousUrl;
-    }
-  });
-
   it("create_webhook registers the callback and returns the signing secret", async () => {
     const calls: Array<{ url: string; init?: RequestInit }> = [];
     const fetchImpl = async (url: string, init?: RequestInit) => {
@@ -429,5 +330,103 @@ describe("API-backed tools", () => {
     expect(calls[0]?.url).toBe("http://localhost:3000/v1/webhooks");
     expect(calls[0]?.init?.method).toBe("POST");
     expect(JSON.parse(String(calls[0]?.init?.body))).toEqual({ url: "https://example.com/envlo" });
+  });
+
+  it("supports inbox CRUD, thread search/delete, cross-inbox list_messages, and rich send fields", async () => {
+    const calls: Array<{ url: string; init?: RequestInit }> = [];
+    const fetchImpl = async (url: string, init?: RequestInit) => {
+      calls.push({ url, init });
+      if (url.endsWith("/v1/inboxes/inb_1") && init?.method === "GET") {
+        return new Response(JSON.stringify({ inbox: { id: "inb_1", status: "active" } }), { status: 200 });
+      }
+      if (url.endsWith("/v1/inboxes/inb_1") && init?.method === "PATCH") {
+        return new Response(JSON.stringify({ inbox: { id: "inb_1", status: "paused" } }), { status: 200 });
+      }
+      if (url.endsWith("/v1/inboxes/inb_1") && init?.method === "DELETE") {
+        return new Response(JSON.stringify({ deleted: "inb_1" }), { status: 200 });
+      }
+      if (url.endsWith("/v1/threads/thr_1") && init?.method === "DELETE") {
+        return new Response(JSON.stringify({ deleted: "thr_1" }), { status: 200 });
+      }
+      if (url.startsWith("http://localhost:3000/v1/threads?")) {
+        return new Response(JSON.stringify({ threads: [{ id: "thr_1" }], hasMore: false }), { status: 200 });
+      }
+      if (url.startsWith("http://localhost:3000/v1/messages?")) {
+        return new Response(JSON.stringify({ messages: [{ id: "msg_1" }], hasMore: false }), { status: 200 });
+      }
+      return new Response(JSON.stringify({ thread: { id: "thr_2" } }), { status: 201 });
+    };
+    const ctx = await createEnvloMcpContext({
+      stateDriver: "memory",
+      bootstrapSenderFromEnv: false,
+      api: new EnvloApiClient(
+        { baseUrl: "http://localhost:3000", apiKey: "envlo_test_key" },
+        fetchImpl,
+      ),
+    });
+    const server = createEnvloMcpServer({ context: ctx });
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    const client = new Client({ name: "test", version: "0.0.0" });
+    await server.connect(serverTransport);
+    await client.connect(clientTransport);
+
+    await client.callTool({ name: "get_inbox", arguments: { inboxId: "inb_1" } });
+    expect(calls[0]?.url).toBe("http://localhost:3000/v1/inboxes/inb_1");
+    expect(calls[0]?.init?.method).toBe("GET");
+
+    await client.callTool({
+      name: "update_inbox",
+      arguments: { inboxId: "inb_1", status: "paused", replyTo: "support@example.com" },
+    });
+    expect(calls[1]?.init?.method).toBe("PATCH");
+    expect(JSON.parse(String(calls[1]?.init?.body))).toEqual({
+      status: "paused",
+      replyTo: "support@example.com",
+    });
+
+    await client.callTool({ name: "delete_inbox", arguments: { inboxId: "inb_1" } });
+    expect(calls[2]?.init?.method).toBe("DELETE");
+
+    await client.callTool({
+      name: "list_threads",
+      arguments: { inboxId: "inb_1", q: "Order #1042", read: true, limit: 25 },
+    });
+    expect(calls[3]?.url).toBe(
+      "http://localhost:3000/v1/threads?read=true&inboxId=inb_1&q=Order+%231042&limit=25",
+    );
+
+    await client.callTool({
+      name: "list_messages",
+      arguments: { inboxId: "inb_1", read: true, labels: ["billing"] },
+    });
+    expect(calls[4]?.url).toBe(
+      "http://localhost:3000/v1/messages?read=true&inboxId=inb_1&labels=billing",
+    );
+
+    await client.callTool({ name: "delete_thread", arguments: { threadId: "thr_1" } });
+    expect(calls[5]?.url).toBe("http://localhost:3000/v1/threads/thr_1");
+    expect(calls[5]?.init?.method).toBe("DELETE");
+
+    await client.callTool({
+      name: "send_email",
+      arguments: {
+        inboxId: "inb_1",
+        to: ["customer@example.com"],
+        cc: ["ops@example.com"],
+        subject: "Invoice",
+        html: "<p>Attached</p>",
+        fromName: "Billing Bot",
+        headers: { "X-Ticket": "1042" },
+      },
+    });
+    expect(calls[6]?.url).toBe("http://localhost:3000/v1/inboxes/inb_1/threads");
+    expect(JSON.parse(String(calls[6]?.init?.body))).toEqual({
+      to: ["customer@example.com"],
+      cc: ["ops@example.com"],
+      subject: "Invoice",
+      html: "<p>Attached</p>",
+      fromName: "Billing Bot",
+      headers: { "X-Ticket": "1042" },
+    });
   });
 });

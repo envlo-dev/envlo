@@ -9,8 +9,6 @@ import {
 } from "./outbound.js";
 import { registerClaimTool } from "./api/claim.js";
 import type { ApiSession } from "./api/session.js";
-import { registerSetupTool } from "./api/setup.js";
-import { registerCreateApiKeyTool } from "./api/signup.js";
 import { registerApiTools } from "./api/tools.js";
 import { LOCAL_FILES_NOT_SENT, attachmentReport, toolError, toolJson } from "./result.js";
 import {
@@ -54,9 +52,8 @@ async function withToolLog<T>(
 
 /**
  * Register the core tools. Never registers `manage_draft_approval`.
- * When the context has an API client, mail tools call the Envlo API, and
- * `setup`, `claim`, and `create_api_key` are available.
- * Without one (`--local`), those three are absent and mail stays on this machine.
+ * When the context has an API client, mail tools call the Envlo API and `claim` is available.
+ * Without one (`--local`), `claim` is absent and mail stays on this machine.
  */
 export function registerCoreTools(
   server: McpServer,
@@ -67,9 +64,7 @@ export function registerCoreTools(
       rememberApiKey: (apiKey) => ctx.api?.setApiKey(apiKey),
       currentApiKey: () => ctx.api?.currentApiKey(),
     };
-    registerSetupTool(server, session);
     registerClaimTool(server, session);
-    registerCreateApiKeyTool(server, session);
     registerApiTools(server, ctx.api);
     return;
   }

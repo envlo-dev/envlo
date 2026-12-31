@@ -22,13 +22,16 @@ npx @envlo/mcp
   "mcpServers": {
     "envlo": {
       "command": "npx",
-      "args": ["@envlo/mcp"]
+      "args": ["@envlo/mcp"],
+      "env": {
+        "ENVLO_API_KEY": "envlo_test_..."
+      }
     }
   }
 }
 ```
 
-The agent calls `setup`, which creates an organization, an API key, and an inbox. That process keeps the key. Save `apiKey` as `ENVLO_API_KEY` in the MCP settings so the next launch has it. The app cleans mail before it is stored. This process does not run Core on that mail.
+Create the organization with `POST https://api.envlo.dev/v1/agent/setup`. Save `apiKey` as `ENVLO_API_KEY`. The app cleans mail before it is stored. This process does not run Core on that mail.
 
 ## On this machine (`--local`)
 

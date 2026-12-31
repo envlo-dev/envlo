@@ -72,15 +72,13 @@ export {
   type ThreadMeta,
   type MessageMeta,
 } from "./thread-meta.js";
-export { CALL_SETUP_FIRST, EnvloApiClient, EnvloApiError } from "./api/client.js";
+export { MISSING_API_KEY, EnvloApiClient, EnvloApiError } from "./api/client.js";
 export {
   DEFAULT_ENVLO_API_URL,
   readEnvloApiBaseUrl,
   readEnvloApiConfig,
   type EnvloApiConfig,
 } from "./api/config.js";
-export { createAgentApiKey } from "./api/signup.js";
-export { setupEnvlo } from "./api/setup.js";
 export { createClaimLink } from "./api/claim.js";
 export { mcpLog } from "./log.js";
 export { parseArgs, type ParsedCliArgs } from "./cli-args.js";

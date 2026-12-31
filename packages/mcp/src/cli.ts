@@ -51,9 +51,7 @@ function printHelp(): void {
     "  ENVLO_SMTP_PORT / ENVLO_SMTP_DISABLE=1 / ENVLO_LOCAL_HTTP=0",
     "  ENVLO_MAX_MIME_BYTES           (default 26214400)",
     "  ENVLO_DEFAULT_INBOX_ID / ENVLO_WEBHOOK_SECRET",
-    "  ENVLO_API_KEY                  Optional. A normal start always calls the Envlo API.",
-    "                                 When unset, call setup. This process keeps that key for later tools.",
-    "                                 Save it in the MCP config so the next launch has it.",
+    "  ENVLO_API_KEY                  Required on a normal start. Create one with POST https://api.envlo.dev/v1/agent/setup.",
     "  ENVLO_API_URL                  API base URL (default https://api.envlo.dev).",
     "                                 Ignored with --local. --local does not call the Envlo app.",
     "",
@@ -81,11 +79,18 @@ async function main(): Promise<void> {
   }
 
   const runtime = readEnvloRuntimeConfig();
+  const apiKey = process.env.ENVLO_API_KEY?.trim() ?? "";
+  if (!args.local && !apiKey) {
+    process.stderr.write(
+      "Set ENVLO_API_KEY. Create one with POST https://api.envlo.dev/v1/agent/setup.\n",
+    );
+    process.exit(1);
+  }
   const apiConfig = args.local
     ? null
     : {
         baseUrl: readEnvloApiBaseUrl(),
-        apiKey: process.env.ENVLO_API_KEY?.trim() ?? "",
+        apiKey,
       };
   const ctx = await createEnvloMcpContext({
     stateDriver: runtime.stateDriver,
@@ -101,11 +106,7 @@ async function main(): Promise<void> {
     bootstrapApprovalChannelsFromEnv: true,
   });
   if (apiConfig) {
-    process.stderr.write(
-      apiConfig.apiKey
-        ? `Envlo API → ${apiConfig.baseUrl}\n`
-        : `Envlo API → ${apiConfig.baseUrl} (call setup to create a key)\n`,
-    );
+    process.stderr.write(`Envlo API → ${apiConfig.baseUrl}\n`);
   }
 
   let stopInbound: (() => Promise<void>) | null = null;

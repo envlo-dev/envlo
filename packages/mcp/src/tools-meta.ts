@@ -17,15 +17,18 @@ export const LOCAL_TOOL_NAMES = [
  * `manage_draft_approval` is intentionally omitted.
  */
 export const APP_TOOL_NAMES = [
-  "setup",
   "claim",
-  "create_api_key",
   "create_inbox",
   "list_inboxes",
+  "get_inbox",
+  "update_inbox",
+  "delete_inbox",
+  "list_threads",
   "list_messages",
   "list_unread_messages",
   "list_unread_threads",
   "read_thread",
+  "delete_thread",
   "create_webhook",
   "list_webhooks",
   "delete_webhook",
