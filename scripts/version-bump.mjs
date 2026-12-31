@@ -9,12 +9,31 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 
+export function parseVersion(value) {
+  const match = /^(\d+)\.(\d+)\.(\d+)$/.exec(String(value).trim());
+  if (!match) throw new Error(`Version ${value} is not major.minor.patch`);
+  return [Number(match[1]), Number(match[2]), Number(match[3])];
+}
+
+export function compareVersions(a, b) {
+  const [aMaj, aMin, aPat] = parseVersion(a);
+  const [bMaj, bMin, bPat] = parseVersion(b);
+  if (aMaj !== bMaj) return bMaj - aMaj;
+  if (aMin !== bMin) return bMin - aMin;
+  return bPat - aPat;
+}
+
+export function isManualBump(previous, current) {
+  if (!previous || !current) return false;
+  try {
+    return compareVersions(previous, current) > 0;
+  } catch {
+    return false;
+  }
+}
+
 export function nextVersion(current, level) {
-  const match = /^(\d+)\.(\d+)\.(\d+)$/.exec(current.trim());
-  if (!match) throw new Error(`Version ${current} is not major.minor.patch`);
-  const major = Number(match[1]);
-  const minor = Number(match[2]);
-  const patch = Number(match[3]);
+  const [major, minor, patch] = parseVersion(current);
   if (level === "major") return `${major + 1}.0.0`;
   if (level === "minor") return `${major}.${minor + 1}.0`;
   return `${major}.${minor}.${patch + 1}`;
@@ -208,6 +227,17 @@ function resolveBefore(before) {
   return git(["rev-parse", "HEAD^"]);
 }
 
+function versionAt(rev, file) {
+  const raw = readAt(rev, file);
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw);
+    return typeof parsed?.version === "string" ? parsed.version : null;
+  } catch {
+    return null;
+  }
+}
+
 export function run(config = APP) {
   const after = process.env.VERSION_AFTER || "HEAD";
   const before = resolveBefore(process.env.VERSION_BEFORE || "");
@@ -217,11 +247,20 @@ export function run(config = APP) {
   const sha = process.env.GITHUB_SHA || after;
   const written = [];
   const writtenFiles = [];
+  const toPublish = [];
   const notes = [];
-  let bumped = false;
   const dryRun = process.env.DRY_RUN === "1";
 
   for (const pkg of config.packages) {
+    const json = JSON.parse(readFileSync(pkg.versionFile, "utf8"));
+    const current = json.version;
+    const previous = versionAt(before, pkg.versionFile);
+    if (isManualBump(previous, current)) {
+      toPublish.push(pkg.name);
+      notes.push(`${pkg.name} ${previous} → ${current}`, "Manual version bump; publishing as-is.");
+      continue;
+    }
+
     const touched = files.some((file) => pkg.paths.some((prefix) => matches(file, prefix)));
     const beforeNames = surfaceNames(before, pkg);
     const afterNames = surfaceNames(after, pkg);
@@ -229,8 +268,6 @@ export function run(config = APP) {
     const decision = decideLevel({ filesChanged: touched, removed, added, messages });
     if (!decision) continue;
 
-    const json = JSON.parse(readFileSync(pkg.versionFile, "utf8"));
-    const current = json.version;
     const upcoming = nextVersion(current, decision.level);
     if (decision.level === "major") {
       const title = `Major version needed: ${pkg.name} ${current} → ${upcoming}`;
@@ -267,10 +304,11 @@ export function run(config = APP) {
       }
     }
     written.push(`${pkg.name} ${current} → ${next}`);
+    toPublish.push(pkg.name);
     notes.push(`${pkg.name} ${current} → ${next}`, ...decision.reasons);
-    bumped = true;
   }
 
+  const bumped = toPublish.length > 0;
   if (dryRun) {
     console.log(notes.join("\n") || "No version change.");
   } else if (written.length > 0) {
@@ -297,7 +335,7 @@ export function run(config = APP) {
   const outputs = config.outputs(files, bumped);
   for (const [name, value] of Object.entries(outputs)) setOutput(name, value);
   setOutput("bumped", bumped ? "true" : "false");
-  setOutput("packages", written.map((line) => line.split(" ")[0]).join(","));
+  setOutput("packages", toPublish.join(","));
   return { notes, outputs, bumped };
 }
 
