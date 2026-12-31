@@ -599,13 +599,13 @@ export function registerApiTools(server: McpServer, api: EnvloApiClient): void {
 }
 
 function listFilterQuery(args: {
-  inboxId?: string;
-  q?: string;
-  read?: boolean;
-  limit?: number;
-  offset?: number;
-  order?: "newest" | "oldest";
-  labels?: string[];
+  inboxId?: string | undefined;
+  q?: string | undefined;
+  read?: boolean | undefined;
+  limit?: number | undefined;
+  offset?: number | undefined;
+  order?: "newest" | "oldest" | undefined;
+  labels?: string[] | undefined;
 }): URLSearchParams {
   const params = new URLSearchParams();
   if (args.read !== undefined) params.set("read", String(args.read));
