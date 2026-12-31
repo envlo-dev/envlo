@@ -3,6 +3,13 @@ name: Version
 on:
   push:
     branches: [main]
+  workflow_dispatch:
+    inputs:
+      packages:
+        description: "Comma-separated package names to publish (e.g. @envlo/mcp or @envlo/core,@envlo/mcp)"
+        required: true
+        type: string
+        default: "@envlo/mcp"
 
 permissions:
   contents: write
@@ -16,7 +23,7 @@ concurrency:
 
 jobs:
   bump:
-    if: "${{ !contains(github.event.head_commit.message, 'chore: bump version') }}"
+    if: "${{ github.event_name == 'workflow_dispatch' || !contains(github.event.head_commit.message, 'chore: bump version') }}"
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -27,44 +34,66 @@ jobs:
           node-version: 22
       - name: Bump patch or minor versions
         id: bump
+        if: github.event_name == 'push'
         env:
           VERSION_BEFORE: ${{ github.event.before }}
           VERSION_AFTER: ${{ github.sha }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: node scripts/version-bump.mjs
 
+      - name: Resolve packages to publish
+        id: publish_target
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BUMPED: ${{ steps.bump.outputs.bumped }}
+          BUMP_PACKAGES: ${{ steps.bump.outputs.packages }}
+          DISPATCH_PACKAGES: ${{ inputs.packages }}
+        run: |
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            echo "should_publish=true" >> "$GITHUB_OUTPUT"
+            echo "packages=${DISPATCH_PACKAGES}" >> "$GITHUB_OUTPUT"
+          elif [ "$BUMPED" = "true" ]; then
+            echo "should_publish=true" >> "$GITHUB_OUTPUT"
+            echo "packages=${BUMP_PACKAGES}" >> "$GITHUB_OUTPUT"
+          else
+            echo "should_publish=false" >> "$GITHUB_OUTPUT"
+          fi
+
       # Trusted publishing. npmjs.com must allow this workflow to publish
       # @envlo/core and @envlo/mcp. No npm token is stored in GitHub.
       - name: Setup pnpm
-        if: steps.bump.outputs.bumped == 'true'
+        if: steps.publish_target.outputs.should_publish == 'true'
         uses: pnpm/action-setup@v6
 
       - name: Setup Node for publish
-        if: steps.bump.outputs.bumped == 'true'
+        if: steps.publish_target.outputs.should_publish == 'true'
         uses: actions/setup-node@v7
         with:
           node-version: "22"
-          registry-url: https://registry.npmjs.org
           cache: pnpm
 
       - name: Install npm with trusted publishing
-        if: steps.bump.outputs.bumped == 'true'
+        if: steps.publish_target.outputs.should_publish == 'true'
         run: npm install -g npm@11
 
       - name: Install dependencies
-        if: steps.bump.outputs.bumped == 'true'
+        if: steps.publish_target.outputs.should_publish == 'true'
         run: pnpm install --frozen-lockfile --ignore-scripts
 
       - name: Build packages
-        if: steps.bump.outputs.bumped == 'true'
+        if: steps.publish_target.outputs.should_publish == 'true'
         run: pnpm --filter @envlo/core --filter @envlo/mcp run build
 
-      - name: Publish bumped packages
-        if: steps.bump.outputs.bumped == 'true'
+      - name: Publish packages
+        if: steps.publish_target.outputs.should_publish == 'true'
         env:
           NPM_CONFIG_PROVENANCE: "true"
+          PACKAGES: ${{ steps.publish_target.outputs.packages }}
         run: |
-          IFS=',' read -ra packages <<< "${{ steps.bump.outputs.packages }}"
-          for pkg in "${packages[@]}"; do
+          IFS=',' read -ra packages <<< "$PACKAGES"
+          for raw_pkg in "${packages[@]}"; do
+            pkg="${raw_pkg#"${raw_pkg%%[![:space:]]*}"}"
+            pkg="${pkg%"${pkg##*[![:space:]]}"}"
+            [ -n "$pkg" ] || continue
             pnpm --filter "$pkg" publish --access public --no-git-checks
           done
