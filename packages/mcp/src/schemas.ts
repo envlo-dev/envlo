@@ -12,15 +12,7 @@ const attachmentRefSchema = z
   })
   .strict();
 
-export const claimInputSchema = {
-  apiKey: z
-    .string()
-    .min(1)
-    .optional()
-    .describe(
-      "API key for this organization. When omitted, the key this process already holds is used.",
-    ),
-};
+export const claimInputSchema = {};
 
 export const createInboxInputSchema = {
   address: z

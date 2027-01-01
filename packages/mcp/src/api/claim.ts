@@ -1,6 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { toolError, toolJson } from "../result.js";
-import { claimInputSchema, type ClaimArgs } from "../schemas.js";
+import { claimInputSchema } from "../schemas.js";
 import { MISSING_API_KEY } from "./client.js";
 import { readEnvloApiBaseUrl } from "./config.js";
 import { sessionApiKey, type ApiSession } from "./session.js";
@@ -69,9 +69,9 @@ export function registerClaimTool(server: McpServer, session: ApiSession = {}): 
       inputSchema: claimInputSchema,
       annotations: { readOnlyHint: false, destructiveHint: false },
     },
-    async (args: ClaimArgs) => {
+    async () => {
       try {
-        const apiKey = sessionApiKey(session, args.apiKey);
+        const apiKey = sessionApiKey(session);
         if (!apiKey) {
           return toolError(MISSING_API_KEY);
         }
