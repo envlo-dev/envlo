@@ -429,4 +429,51 @@ describe("API-backed tools", () => {
       headers: { "X-Ticket": "1042" },
     });
   });
+
+  it("applies read filters when list_messages is given a threadId", async () => {
+    const fetchImpl = async () =>
+      new Response(
+        JSON.stringify({
+          thread: {
+            id: "thr_1",
+            inboxId: "inb_1",
+            messages: [
+              { id: "msg_read", inboxId: "inb_1", read: true, labels: ["billing"] },
+              { id: "msg_unread", inboxId: "inb_1", read: false, labels: [] },
+            ],
+          },
+        }),
+        { status: 200 },
+      );
+    const ctx = await createEnvloMcpContext({
+      stateDriver: "memory",
+      bootstrapSenderFromEnv: false,
+      api: new EnvloApiClient(
+        { baseUrl: "http://localhost:3000", apiKey: "envlo_test_key" },
+        fetchImpl,
+      ),
+    });
+    const server = createEnvloMcpServer({ context: ctx });
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    const client = new Client({ name: "test", version: "0.0.0" });
+    await server.connect(serverTransport);
+    await client.connect(clientTransport);
+
+    const listed = await client.callTool({
+      name: "list_messages",
+      arguments: { threadId: "thr_1", read: false },
+    });
+    const listedText = (listed.content as Array<{ text?: string }>)
+      .map((part) => part.text ?? "")
+      .join("");
+    expect(JSON.parse(listedText)).toEqual({
+      threadId: "thr_1",
+      messages: [{ id: "msg_unread", inboxId: "inb_1", read: false, labels: [] }],
+      hasMore: false,
+    });
+
+    await client.close();
+    await server.close();
+    await ctx.close();
+  });
 });

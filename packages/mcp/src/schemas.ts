@@ -106,7 +106,7 @@ export const listApiMessagesInputSchema = {
     .string()
     .min(1)
     .optional()
-    .describe("Limit cross-inbox listing to one inbox. Ignored when threadId is set."),
+    .describe("Limit listing to one inbox."),
   read: z
     .boolean()
     .optional()
@@ -117,22 +117,22 @@ export const listApiMessagesInputSchema = {
     .positive()
     .max(200)
     .optional()
-    .describe("Page size when listing across inboxes. Defaults to 100. Maximum 200."),
+    .describe("Page size. Maximum 200. Across inboxes the default is 100. With threadId, omit limit to return every matching message."),
   order: z
     .enum(["newest", "oldest"])
     .optional()
-    .describe("Sort order when listing across inboxes. newest is the default."),
+    .describe("Sort order. oldest is the default with threadId. newest is the default across inboxes."),
   offset: z
     .number()
     .int()
     .nonnegative()
     .optional()
-    .describe("Skip this many messages when listing across inboxes."),
+    .describe("Skip this many messages."),
   labels: z
     .array(labelSchema)
     .max(20)
     .optional()
-    .describe("Require every label on the message when listing across inboxes."),
+    .describe("Require every label on the message."),
 };
 
 export const listThreadsInputSchema = {

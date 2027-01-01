@@ -51,10 +51,13 @@ type ApiThread = {
 
 type ApiMessage = {
   id: string;
+  inboxId?: string;
   direction: string;
   fromAddress: string;
   subject: string;
   textBody: string | null;
+  read?: boolean;
+  labels?: string[];
 };
 
 type ApiThreadDetail = ApiThread & { messages: ApiMessage[] };
@@ -215,7 +218,7 @@ export function registerApiTools(server: McpServer, api: EnvloApiClient): void {
     {
       title: "List messages",
       description:
-        "List messages in one thread (oldest first) when threadId is set, or list messages across inboxes filtered by inboxId, read, labels, order, limit, and offset. Does not mark mail read.",
+        "List messages in one thread (oldest first) when threadId is set, or list messages across inboxes. Filter by inboxId, read, labels, order, limit, and offset. Does not mark mail read.",
       inputSchema: listApiMessagesInputSchema,
       annotations: { readOnlyHint: true },
     },
@@ -228,7 +231,7 @@ export function registerApiTools(server: McpServer, api: EnvloApiClient): void {
           );
           return toolJson({
             threadId: args.threadId,
-            messages: detail.thread.messages,
+            ...filterThreadMessages(detail.thread.messages, args),
           });
         }
         const listed = await api.request("GET", messagesPath(args));
@@ -598,7 +601,37 @@ export function registerApiTools(server: McpServer, api: EnvloApiClient): void {
   );
 }
 
+function filterThreadMessages(
+  messages: ApiMessage[],
+  args: ListApiMessagesArgs,
+): { messages: ApiMessage[]; hasMore: boolean } {
+  let next = messages;
+  if (args.inboxId) {
+    next = next.filter((message) => message.inboxId === args.inboxId);
+  }
+  if (args.read !== undefined) {
+    next = next.filter((message) => Boolean(message.read) === args.read);
+  }
+  if (args.labels?.length) {
+    const required = args.labels.map((label) => label.trim().toLowerCase());
+    next = next.filter((message) =>
+      required.every((label) => (message.labels ?? []).includes(label)),
+    );
+  }
+  if (args.order === "newest") next = [...next].reverse();
+  const offset = args.offset ?? 0;
+  const sliced =
+    args.limit !== undefined
+      ? next.slice(offset, offset + args.limit)
+      : next.slice(offset);
+  return {
+    messages: sliced,
+    hasMore: offset + sliced.length < next.length,
+  };
+}
+
 function listFilterQuery(args: {
+  threadId?: string | undefined;
   inboxId?: string | undefined;
   q?: string | undefined;
   read?: boolean | undefined;
@@ -609,6 +642,7 @@ function listFilterQuery(args: {
 }): URLSearchParams {
   const params = new URLSearchParams();
   if (args.read !== undefined) params.set("read", String(args.read));
+  if (args.threadId) params.set("threadId", args.threadId);
   if (args.inboxId) params.set("inboxId", args.inboxId);
   if (args.q) params.set("q", args.q);
   if (args.limit !== undefined) params.set("limit", String(args.limit));
