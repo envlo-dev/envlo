@@ -10,10 +10,8 @@ export type ApiSession = {
   currentApiKey?: () => string | undefined;
 };
 
-/** Explicit argument, then the key this process holds, then ENVLO_API_KEY. */
-export function sessionApiKey(session: ApiSession, explicit?: string): string | undefined {
-  const fromArgs = explicit?.trim();
-  if (fromArgs) return fromArgs;
+/** The key this process holds, then ENVLO_API_KEY. */
+export function sessionApiKey(session: ApiSession): string | undefined {
   const current = session.currentApiKey?.()?.trim();
   if (current) return current;
   const fromEnv = (session.env ?? process.env).ENVLO_API_KEY?.trim();
