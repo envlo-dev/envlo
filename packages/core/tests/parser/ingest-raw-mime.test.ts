@@ -197,7 +197,7 @@ describe("ingestRawMime", () => {
     expect(ingested.subject).toBeNull();
     expect(ingested.text).toContain("Plain text only");
     expect(ingested.html).toBeNull();
-    expect(ingested.safeMarkdown).toBeNull();
+    expect(ingested.safeMarkdown).toContain("Plain text only");
     expect(ingested.strippedHiddenElementsCount).toBe(0);
     expect(ingested.sanitizeTimedOut).toBe(false);
     expect(ingested.messageId).toBe("<text-only-001@example.com>");

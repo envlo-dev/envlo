@@ -124,9 +124,10 @@ export type IngestedMime = {
   html: string | null;
   text: string | null;
   /**
-   * Agent-safe Markdown from sanitized + layout-flattened HTML with quoted
-   * history stripped. Null when there is no HTML part. Prefer this over raw
-   * `html` for LLM context.
+   * Agent-safe body with quoted history stripped. Built from sanitized +
+   * layout-flattened HTML when an HTML part is present, otherwise from the
+   * plain-text part. Null when there is no visible body. Prefer this over raw
+   * `html` or `text` for LLM context and storage.
    */
   safeMarkdown: string | null;
   /** Elements removed by the DOM sanitizer while building `safeMarkdown`. */
@@ -142,7 +143,7 @@ export type IngestedMime = {
   markdownCompressionRatio: number | null;
   /**
    * Visible prompt-injection risk for the agent-facing body
-   * (`safeMarkdown` ?? `text`).
+   * (`safeMarkdown`).
    */
   injectionRisk: "low" | "medium" | "high";
   /** Numeric heuristic points that produced `injectionRisk`. */
