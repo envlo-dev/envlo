@@ -67,9 +67,37 @@ describe("ingestRawMime markdown pipeline", () => {
   it("strips quoted history from plain-text replies into agent-facing body", async () => {
     const mime = wrapTextAsMime(load("text/reply-gmail-on-wrote.txt"));
     const ingested = await ingestRawMime(mime);
-    expect(ingested.safeMarkdown).toBeNull();
+    expect(ingested.safeMarkdown).toContain("Sounds good — ship it");
+    expect(ingested.safeMarkdown).not.toContain("ship-by date");
     expect(ingested.spotlightedText).toContain("Sounds good — ship it");
     expect(ingested.spotlightedText).not.toContain("ship-by date");
+  });
+
+  it("strips Yahoo-style quoted history from a plain-text reply", async () => {
+    const mime = wrapTextAsMime(
+      [
+        "did you get this message - pls reply",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "On Friday, 1 January 2027 at 20:17:52 GMT+0, Graeme MacFarlane <iciup@yahoo.co.uk> wrote: ",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "What is going on with you?",
+        "",
+      ].join("\n"),
+    );
+    const ingested = await ingestRawMime(mime);
+    expect(ingested.html).toBeNull();
+    expect(ingested.text).toContain("What is going on with you?");
+    expect(ingested.safeMarkdown).toBe("did you get this message - pls reply");
+    expect(ingested.safeMarkdown).not.toContain("wrote:");
   });
 
   it("can retain quoted history when ingest options opt in", async () => {
@@ -80,9 +108,14 @@ describe("ingestRawMime markdown pipeline", () => {
       includeSignatures: true,
     });
 
+    expect(stripped.safeMarkdown).toContain("fixes the invoice amount");
+    expect(stripped.safeMarkdown).not.toContain("confirm the invoice amount");
     expect(stripped.spotlightedText).toContain("fixes the invoice amount");
     expect(stripped.spotlightedText).not.toContain("confirm the invoice amount");
 
+    expect(kept.safeMarkdown).toContain("fixes the invoice amount");
+    expect(kept.safeMarkdown).toContain("confirm the invoice amount");
+    expect(kept.safeMarkdown).toContain("-----Original Message-----");
     expect(kept.spotlightedText).toContain("fixes the invoice amount");
     expect(kept.spotlightedText).toContain("confirm the invoice amount");
     expect(kept.spotlightedText).toContain("-----Original Message-----");

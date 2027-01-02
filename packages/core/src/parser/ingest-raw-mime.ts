@@ -47,7 +47,8 @@ function buildHeaderMap(headers: Header[]): ReadonlyMap<string, string[]> {
  * `replyToAddress` point at the customer, not the forwarder mailbox.
  *
  * Visible HTML is sanitized, layout-flattened, and quote-stripped into
- * `safeMarkdown`, then scored for prompt injection and wrapped as
+ * `safeMarkdown`. Plain-text mail is quote-stripped into the same field.
+ * That body is then scored for prompt injection and wrapped as
  * `spotlightedText` for agent context. Pass `customClassifier` to let a model
  * raise that score. Also extracts `extractedOtp` and
  * `verificationUrl` from subject/text/html when present.
@@ -130,7 +131,7 @@ export async function ingestRawMime(
     date: email.date ?? headerMap.get("date")?.[0] ?? null,
     html,
     text,
-    safeMarkdown: agentMarkdown?.markdown ?? null,
+    safeMarkdown: agentMarkdown?.markdown ?? agentText?.markdown ?? null,
     strippedHiddenElementsCount: agentMarkdown?.strippedHiddenElementsCount ?? 0,
     sanitizeTimedOut: agentMarkdown?.sanitizeTimedOut ?? false,
     layoutTablesFlattened: agentMarkdown?.layoutTablesFlattened ?? 0,
